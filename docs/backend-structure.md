@@ -133,3 +133,50 @@ Both seed commands share `services/rbacSeed.service.js`. The reference-only
 `seed:rbac` command retains its optional legacy Admin promotion, but never
 downgrades an existing `SuperAdmin` to `Admin`. Future permission constants are
 granted on the next run of either seed command; there is no runtime RBAC bypass.
+
+Application configuration lives in the singleton `Setting` document with
+`_id: application`. `schemaVersion` describes the document format; `version`
+is an optimistic edit counter. `createdAt`, `updatedAt`, and `updatedBy` record
+configuration changes. Each section uses a typed subschema. SMTP is the first
+section; add future sections with explicit fields/validation and section-specific
+updates instead of storing unrestricted JSON. SMTP updates preserve other sections.
+
+The Settings page at `/admin/settings` uses native form controls and its own
+`Settings.css`. SMTP fields include enabled status, server/port, encryption mode,
+authentication, sender/reply-to addresses, support address, and website enquiry
+inbox. `GET /api/admin/settings` requires `settings:view` and returns disabled
+defaults without writing when no document exists. `PATCH /api/admin/settings/smtp`
+requires `settings:manage`; submit `{ version, smtp }`. Stale edits return 409.
+Run `npm run seed:rbac` after deployment to add these permissions to Admin and
+SuperAdmin. The application does not run that seed automatically.
+
+Passwords are encrypted with AES-256-GCM and excluded from normal model selection.
+Responses expose only `hasPassword`, never plaintext or ciphertext. A blank
+password preserves the saved value; a replacement updates it. `clearPassword`
+explicitly removes it, subject to enabled/authentication validation. A dedicated
+`SETTINGS_ENCRYPTION_KEY` can contain 32 random bytes encoded as 64 hex characters.
+If omitted, a separate encryption key is derived from `JWT_SECRET` using HKDF.
+Keep the active key stable across server instances and restarts. If that key
+changes, re-enter the SMTP password in Settings; it cannot be recovered from
+the API. Save encryption keys securely along with database recovery procedures.
+
+`utils/mailer.js` delegates delivery to `services/smtp.service.js`, which reads
+the saved SMTP configuration for each send. Legacy `SMTP_*`, `CONTACT_EMAIL`,
+and `SUPPORT_EMAIL` environment values are no longer used for email delivery.
+Until SMTP is saved and enabled, application mail returns false; contact enquiries
+are still persisted. Contact notification recipients use the saved enquiry inbox,
+then the support email, then the sender email. Current SMTP environment values
+are not automatically imported or removed from a local `.env`.
+
+`POST /api/admin/settings/smtp/test` requires `settings:manage`, accepts `{ to }`,
+uses saved settings, and is limited to five requests per user per 15 minutes.
+Success means the SMTP server accepted the message, not confirmed inbox delivery.
+STARTTLS is required in starttls mode; tls mode uses implicit TLS. Certificate
+verification remains enabled. None mode explicitly permits a plaintext connection
+for trusted networks. Transport options follow the [Nodemailer SMTP documentation](https://nodemailer.com/smtp).
+The separate `admin-settings.openapi.json` describes this API.
+
+Settings regression tests use a local in-memory database adapter and a TCP SMTP
+stand-in with the actual Nodemailer client. They do not modify a live database
+or send internet email. Real-provider delivery and browser interaction are
+separate verification steps.

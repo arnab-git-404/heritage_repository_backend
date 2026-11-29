@@ -1,98 +1,18 @@
-// import nodemailer from 'nodemailer';
-
-// export function createTransport() {
-//   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
-//   if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) return null;
-
-//   const transporter = nodemailer.createTransport({
-//     host: SMTP_HOST,
-//     port: Number(SMTP_PORT),
-//     secure: Number(SMTP_PORT) === 465,
-//     auth: { user: SMTP_USER, pass: SMTP_PASS },
-//   });
-//   return transporter;
-// }
-
-// export async function sendMail({ to, subject, html, text }) {
-//   const transporter = createTransport();
-//   if (!transporter) return false;
-
-//   const from = process.env.SMTP_FROM || process.env.SMTP_USER;
-
-//   await transporter.sendMail({ from, to, subject, html, text });
-//   return true;
-// }
-
-import nodemailer from "nodemailer";
-
-export function createTransport() {
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
-  if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-    console.error("SMTP configuration missing");
-    return null;
-  }
-
-  const transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(SMTP_PORT),
-    secure: Number(SMTP_PORT) === 465,
-    auth: {
-      user: SMTP_USER,
-      pass: SMTP_PASS,
-    },
-    // Additional settings to improve deliverability
-    tls: {
-      rejectUnauthorized: false,
-      minVersion: "TLSv1.2",
-    },
-  });
-
-  return transporter;
-}
-
-export async function sendMail({ to, subject, html, text, replyTo }) {
-  try {
-    const transporter = createTransport();
-    if (!transporter) {
-      console.error("Failed to create email transporter");
-      return false;
-    }
-
-    const from = process.env.SMTP_FROM || process.env.SMTP_USER;
-    const appName = "Heritage Repository";
-
-    await transporter.sendMail({
-      from: `${appName} <${from}>`,
-      to,
-      subject,
-      replyTo,
-      html,
-      text,
-      // Headers to improve deliverability
-      headers: {
-        "X-Priority": "3",
-        "X-Mailer": "Nodemailer",
-        Importance: "normal",
-      },
-    });
-
-    console.log(`Email sent successfully to ${to}`);
-    return true;
-  } catch (error) {
-    console.error("Email sending failed:", error);
-    return false;
-  }
-}
+import { sendMail } from "../services/smtp.service.js";
+import { getSmtpConfiguration } from "../services/settings.service.js";
+export { sendMail };
+export { createTransport } from "../services/smtp.service.js";
 
 // Email template for approved submission
 export function getApprovalEmailTemplate(
   userName,
   submissionTitle,
-  submissionId
+  submissionId,
+  smtpSettings = {}
 ) {
   const appUrl = process.env.ERP_URL || process.env.FRONTEND_URL || "http://localhost:5173";
   const supportEmail =
-    process.env.SUPPORT_EMAIL || process.env.SMTP_FROM || "support@example.com";
+    smtpSettings.supportEmail || smtpSettings.fromEmail || "support@example.com";
 
   const html = `
 <!DOCTYPE html>
@@ -200,10 +120,10 @@ If you have any questions, please contact us at: ${supportEmail}
 }
 
 // Email template for rejected submission
-export function getRejectionEmailTemplate(userName, submissionTitle, reason) {
+export function getRejectionEmailTemplate(userName, submissionTitle, reason, smtpSettings = {}) {
   const appUrl = process.env.ERP_URL || process.env.FRONTEND_URL || "http://localhost:5173";
   const supportEmail =
-    process.env.SUPPORT_EMAIL || process.env.SMTP_FROM || "support@example.com";
+    smtpSettings.supportEmail || smtpSettings.fromEmail || "support@example.com";
 
   const html = `
 <!DOCTYPE html>
@@ -332,11 +252,9 @@ export async function sendApprovalEmail(
   submissionTitle,
   submissionId
 ) {
-  const { html, text } = getApprovalEmailTemplate(
-    userName,
-    submissionTitle,
-    submissionId
-  );
+  const smtpSettings = await getSmtpConfiguration();
+  if (!smtpSettings) return false;
+  const { html, text } = getApprovalEmailTemplate(userName, submissionTitle, submissionId, smtpSettings);
   const appName = "Heritage Repository"
 
   return await sendMail({
@@ -354,11 +272,9 @@ export async function sendRejectionEmail(
   submissionTitle,
   reason
 ) {
-  const { html, text } = getRejectionEmailTemplate(
-    userName,
-    submissionTitle,
-    reason
-  );
+  const smtpSettings = await getSmtpConfiguration();
+  if (!smtpSettings) return false;
+  const { html, text } = getRejectionEmailTemplate(userName, submissionTitle, reason, smtpSettings);
   const appName = "Heritage Repository";
 
   return await sendMail({

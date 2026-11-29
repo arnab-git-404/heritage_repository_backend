@@ -1,12 +1,13 @@
 import ContactMessage from "../models/ContactMessage.js";
 import { dbConnect } from "../utils/db.js";
 import { sendMail } from "../utils/mailer.js";
+import { getContactRecipient } from "./settings.service.js";
 
 export function createContactService({
   model = ContactMessage,
   connect = dbConnect,
   notify = sendMail,
-  recipient = () => process.env.CONTACT_EMAIL || process.env.SUPPORT_EMAIL || process.env.SMTP_FROM,
+  recipient = getContactRecipient,
 } = {}) {
   return {
     async save(fields) {
@@ -14,10 +15,8 @@ export function createContactService({
       return model.create(fields);
     },
     notify(message, fields) {
-      const to = recipient();
-      if (!to) return;
       // Notification delivery does not determine whether the saved enquiry was received.
-      Promise.resolve().then(() => notify({
+      Promise.resolve().then(recipient).then(to => to && notify({
         to,
         replyTo: fields.email,
         subject: `Website enquiry: ${fields.subject}`,
