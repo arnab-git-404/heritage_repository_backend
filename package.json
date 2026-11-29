@@ -5,9 +5,11 @@
   "main": "server.js",
   "type": "module",
   "scripts": {
+    "test": "node --test test/*.test.mjs tests/*.test.js",
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "seed:taxonomy": "node ./scripts/seed-taxonomy.js"
+    "seed:taxonomy": "node ./scripts/seed-taxonomy.js",
+    "seed:rbac": "node ./scripts/seed-rbac.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

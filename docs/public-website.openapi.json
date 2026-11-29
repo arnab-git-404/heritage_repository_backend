@@ -1,0 +1,353 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Heritage Repository Public Website API",
+    "version": "1.1.0",
+    "description": "Public discovery and contact API. Existing list consumers retain the array response unless paged=true. Consent documents, signatures, contributor emails, and verification files are excluded. Non-public items expose metadata without original or translation URLs."
+  },
+  "servers": [{ "url": "http://localhost:5000/api" }],
+  "paths": {
+    "/approved": {
+      "get": {
+        "operationId": "listArchiveItems",
+        "summary": "Search approved archive metadata",
+        "parameters": [
+          {
+            "name": "paged",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false },
+            "description": "Return a pagination envelope instead of the legacy array."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 },
+            "description": "Case-insensitive literal search of title, description, keywords, and community."
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "tribe",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "village",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "culturalDomain",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "accessTier",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["latest", "oldest", "views"],
+              "default": "latest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approved items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ArchiveItem" }
+                    },
+                    { "$ref": "#/components/schemas/Page" }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/approved/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/ArchiveId" }],
+      "get": {
+        "operationId": "getArchiveItem",
+        "responses": {
+          "200": {
+            "description": "Public archive details",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ArchiveItem" }
+              }
+            }
+          },
+          "404": { "description": "Unknown or malformed ID" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/approved/{id}/view": {
+      "parameters": [{ "$ref": "#/components/parameters/ArchiveId" }],
+      "post": {
+        "operationId": "recordArchiveView",
+        "responses": {
+          "200": {
+            "description": "View counted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["views"],
+                  "properties": { "views": { "type": "integer" } }
+                }
+              }
+            }
+          },
+          "404": { "description": "Unknown or malformed ID" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/approved/{id}/download": {
+      "parameters": [{ "$ref": "#/components/parameters/ArchiveId" }],
+      "post": {
+        "operationId": "recordArchiveDownload",
+        "responses": {
+          "200": {
+            "description": "Public original-file access counted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["downloads"],
+                  "properties": { "downloads": { "type": "integer" } }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The item is not public; download is forbidden."
+          },
+          "404": { "description": "Unknown or malformed ID" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/contact": {
+      "post": {
+        "operationId": "createContactEnquiry",
+        "description": "Saves an enquiry before returning success. Notification email is best effort and does not determine receipt. Five submissions per IP per 15 minutes; Retry-After is provided on rate limits. No email is sent to arbitrary visitor-supplied recipients.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "subject", "message"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 150
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 5000
+                  },
+                  "website": {
+                    "type": "string",
+                    "maxLength": 0,
+                    "description": "Honeypot; leave empty."
+                  }
+                }
+              },
+              "example": {
+                "name": "Example Visitor",
+                "email": "visitor@example.test",
+                "subject": "Archive access enquiry",
+                "message": "Please explain how to request access to an archived recording.",
+                "website": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Enquiry saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["message", "reference"],
+                  "properties": {
+                    "message": { "type": "string" },
+                    "reference": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Invalid" },
+          "429": {
+            "description": "Submission limit reached",
+            "headers": {
+              "Retry-After": {
+                "schema": { "type": "integer" },
+                "description": "Seconds until retry."
+              }
+            }
+          },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "ArchiveId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^[a-fA-F0-9]{24}$" }
+      }
+    },
+    "responses": {
+      "Invalid": {
+        "description": "Invalid input",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Storage or archive temporarily unavailable",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["errors"],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["msg"],
+              "properties": {
+                "msg": { "type": "string" },
+                "field": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "ArchiveItem": {
+        "type": "object",
+        "required": [
+          "_id",
+          "title",
+          "description",
+          "accessTier",
+          "keywords",
+          "contentWarnings"
+        ],
+        "properties": {
+          "_id": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "accessTier": { "type": "string" },
+          "keywords": { "type": "array", "items": { "type": "string" } },
+          "contentWarnings": { "type": "array", "items": { "type": "string" } },
+          "contentUrl": {
+            "type": "string",
+            "description": "Present only for public items."
+          },
+          "translationFileUrl": {
+            "type": "string",
+            "description": "Present only for public items."
+          },
+          "consent": {
+            "type": "object",
+            "properties": {
+              "consentType": { "type": "string" },
+              "duration": { "type": "string" },
+              "permissionType": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "required": ["items", "total", "page", "limit", "totalPages"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ArchiveItem" }
+          },
+          "total": { "type": "integer", "minimum": 0 },
+          "page": { "type": "integer", "minimum": 1 },
+          "limit": { "type": "integer", "minimum": 1 },
+          "totalPages": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

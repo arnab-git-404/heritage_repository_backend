@@ -50,7 +50,7 @@ export function createTransport() {
   return transporter;
 }
 
-export async function sendMail({ to, subject, html, text }) {
+export async function sendMail({ to, subject, html, text, replyTo }) {
   try {
     const transporter = createTransport();
     if (!transporter) {
@@ -65,6 +65,7 @@ export async function sendMail({ to, subject, html, text }) {
       from: `${appName} <${from}>`,
       to,
       subject,
+      replyTo,
       html,
       text,
       // Headers to improve deliverability
@@ -89,7 +90,7 @@ export function getApprovalEmailTemplate(
   submissionTitle,
   submissionId
 ) {
-  const appUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+  const appUrl = process.env.ERP_URL || process.env.FRONTEND_URL || "http://localhost:5173";
   const supportEmail =
     process.env.SUPPORT_EMAIL || process.env.SMTP_FROM || "support@example.com";
 
@@ -142,7 +143,7 @@ export function getApprovalEmailTemplate(
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 30px 0;">
                 <tr>
                   <td style="border-radius: 4px; background-color: #4CAF50;">
-                    <a href="${appUrl}/profile" target="_blank" style="display: inline-block; padding: 14px 32px; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold;">
+                    <a href="${appUrl}/user/dashboard/profile" target="_blank" style="display: inline-block; padding: 14px 32px; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold;">
                       View Your Submissions
                     </a>
                   </td>
@@ -200,7 +201,7 @@ If you have any questions, please contact us at: ${supportEmail}
 
 // Email template for rejected submission
 export function getRejectionEmailTemplate(userName, submissionTitle, reason) {
-  const appUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+  const appUrl = process.env.ERP_URL || process.env.FRONTEND_URL || "http://localhost:5173";
   const supportEmail =
     process.env.SUPPORT_EMAIL || process.env.SMTP_FROM || "support@example.com";
 
@@ -266,7 +267,7 @@ export function getRejectionEmailTemplate(userName, submissionTitle, reason) {
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 30px 0;">
                 <tr>
                   <td style="border-radius: 4px; background-color: #FF9800;">
-                    <a href="${appUrl}/profile" target="_blank" style="display: inline-block; padding: 14px 32px; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold;">
+                    <a href="${appUrl}/user/dashboard/profile" target="_blank" style="display: inline-block; padding: 14px 32px; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: bold;">
                       Submit Again
                     </a>
                   </td>
