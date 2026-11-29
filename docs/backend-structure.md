@@ -44,3 +44,63 @@ incorporated; it is not a database migration.
 
 Run `npm test` from the backend directory. Live MongoDB, SMTP, and Cloudinary
 integration checks require configured services and are separate from these tests.
+
+API activity logging runs before request parsing for `/api` requests using only
+`POST`, `PUT`, `PATCH`, or `DELETE`, including rejected bodies and unknown write
+endpoints. `GET`, `HEAD`, `OPTIONS`, `TRACE`, and `CONNECT` bypass logging entirely.
+The schema and method filters enforce the same four-method allowlist. Existing
+records for other methods are excluded from listing, detail access, and totals,
+without deleting stored history. The
+`ActivityLog` model stores a generated request ID, method, pathname, action,
+verified user reference (or anonymous actor), status, outcome, duration, and timestamps. Responses
+include `X-Request-Id`. Successful registration, login, and refresh also associate
+the resulting user with the request. Response finish/close listeners record each
+request once; interrupted responses have outcome `aborted` and status `499`.
+
+Client fields include IP address, forwarded-for chain, browser, OS, device,
+origin, referrer, and user agent. `req.ip` respects `TRUST_PROXY_HOPS`; the
+forwarded-for header is separately recorded as an untrusted client-supplied chain.
+Browser/OS/device detection uses common user-agent patterns and returns Unknown
+when it cannot identify the client. Origin/referrer URLs omit credentials,
+query strings, and fragments. Keep secrets out of URL path segments as well.
+
+Request body, query params, selected request headers, and JSON response snapshots
+are captured with nested credential/token/password/cookie/signature/private-file
+fields redacted. Headers use an allowlist. Each section is bounded to 16 KiB,
+six levels of nesting, 50 object fields, 20 array items, and 2,000 characters per
+string; `captureTruncated` identifies shortened snapshots. Binary responses,
+multipart forms, raw malformed bodies, and activity-log responses are omitted.
+This prevents logging file contents or recursively copying activity logs.
+
+User names and roles are populated when viewing logs. New entries also retain
+the user's ID as `actorIdentifier`, so it remains visible after account deletion.
+This repository has no custom staff/student user code; the UI uses its existing
+MongoDB user ID. Logs are read-only through the API, with no delete or update
+endpoint and no automatic expiration policy. Existing metadata-only entries
+remain readable; fields that were never captured cannot be backfilled.
+
+The request writer is best effort and runs after the response. A database outage
+or process termination can lose a log entry; write failures are reported on the
+server without changing the response. No delivery queue or retry worker is added.
+MongoDB indexes support timestamp, actor, method, status, and outcome queries.
+
+`GET /api/admin/activity-logs` and `GET /api/admin/activity-logs/:id` require
+`activity_log:view`. List responses exclude payloads and raw user agents; the
+detail endpoint loads them on demand. Search matches endpoints, user IDs/names,
+IP addresses, browsers, and operating systems. Filters include action, method,
+status/outcome, user ID, and date range; the default page size is 30. The list
+also returns `summary.totalLogs` across tracked write methods and success/failed/row counts
+for the loaded page. Legacy entries without an action do not match action filters.
+
+Run
+`npm run seed:rbac` after deploying the permission change to grant it to the
+existing Admin role. The existing seed script can also promote `ADMIN_EMAIL` as
+documented in that script. The frontend page is `/admin/activity-logs`, available
+in the admin sidebar. It provides summary cards, filters, bounded pagination,
+refresh, client columns, and a details modal with request/response tabs. Clear
+clears the search; Clear filters resets all filters. Date filters cover
+whole days in the browser's local timezone, converted to explicit ISO timestamps.
+
+The separate `admin-activity.openapi.json` describes this privileged API; the
+public website specification remains public-only. Reading or refreshing the log
+viewer does not create activity entries.

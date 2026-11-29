@@ -1,9 +1,11 @@
 import * as service from "../services/auth.service.js";
 import ServiceError from "../utils/ServiceError.js";
+import jwt from "jsonwebtoken";
 
 export async function register(req, res, next) {
   try {
     const result = await service.register({ data: req.body });
+    req.userId = jwt.decode(result.token).user.id;
     return res.status(200).json(result);
   } catch (err) {
     if (err instanceof ServiceError)
@@ -25,6 +27,7 @@ export async function register(req, res, next) {
 export async function login(req, res, next) {
   try {
     const result = await service.login({ data: req.body });
+    req.userId = jwt.decode(result.token).user.id;
     return res.status(200).json(result);
   } catch (err) {
     if (err instanceof ServiceError)
@@ -63,6 +66,7 @@ export async function refreshToken(req, res, next) {
     const result = await service.refreshToken({
       token: req.headers.authorization?.split(" ")[1],
     });
+    req.userId = jwt.decode(result.token).user.id;
     return res.status(200).json(result);
   } catch (error) {
     if (error instanceof ServiceError)

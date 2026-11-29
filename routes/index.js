@@ -9,11 +9,13 @@ import referenceRoutes from "./reference.routes.js";
 import contactRoutes from "./contact.routes.js";
 import collaborationRoutes from "./collaboration.routes.js";
 import amendmentsRoutes from "./amendments.routes.js";
+import activityLogRoutes from "./activityLog.routes.js";
 
 const router = Router();
 router.use("/auth", authRoutes);
 router.use("/users", userRoutes);
 router.use("/admin", adminRoutes);
+router.use("/admin/activity-logs", activityLogRoutes);
 router.use("/submissions", submissionsRoutes);
 router.use("/approved", approvedRoutes);
 router.use("/uploads", uploadsRoutes);

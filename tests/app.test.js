@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import { once } from "node:events";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -10,10 +10,12 @@ import Role from "../models/Role.js";
 import Permission from "../models/Permission.js";
 import Submission from "../models/Submission.js";
 import { DEFAULT_ROLE } from "../constants/roles.js";
+import ActivityLog from "../models/ActivityLog.js";
 
 let listener;
 let base;
 const originalSecret = process.env.JWT_SECRET;
+const logWrite = mock.method(ActivityLog, "create", async () => ({}));
 const userId = "000000000000000000000001";
 const roleId = "000000000000000000000002";
 const submissionId = "000000000000000000000003";
@@ -29,6 +31,7 @@ before(async () => {
 });
 
 after(async () => {
+  logWrite.mock.restore();
   if (originalSecret === undefined) delete process.env.JWT_SECRET;
   else process.env.JWT_SECRET = originalSecret;
   await new Promise(resolve => {

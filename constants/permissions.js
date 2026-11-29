@@ -2,6 +2,7 @@
 // and referenced here so route code never hardcodes a raw string.
 export const PERMISSIONS = {
   DASHBOARD_VIEW: 'dashboard:view',
+  ACTIVITY_LOG_VIEW: 'activity_log:view',
 
   SUBMISSION_VIEW_ANY: 'submission:view_any',
   SUBMISSION_APPROVE: 'submission:approve',
@@ -19,6 +20,7 @@ export const PERMISSIONS = {
 
 export const PERMISSION_DESCRIPTIONS = {
   [PERMISSIONS.DASHBOARD_VIEW]: 'View admin dashboard statistics',
+  [PERMISSIONS.ACTIVITY_LOG_VIEW]: 'View API activity logs',
   [PERMISSIONS.SUBMISSION_VIEW_ANY]: "View any user's submissions",
   [PERMISSIONS.SUBMISSION_APPROVE]: 'Approve, reject, or roll back submissions',
   [PERMISSIONS.SUBMISSION_DELETE_ANY]: 'Delete any submission',
