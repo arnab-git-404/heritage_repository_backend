@@ -1,26 +1,17 @@
-import AppError from "../utils/AppError.js";
+import multer from "multer";
+import ServiceError from "../utils/ServiceError.js";
 
-const errorMiddleware = (err, req, res, next) => {
-  let error = err;
-
-  // Default values
-  error.statusCode = error.statusCode || 500;
-  error.message = error.message || "Internal Server Error";
-
-  // Development vs Production (optional)
-  if (process.env.NODE_ENV === "development") {
-    return res.status(error.statusCode).json({
-      status: error.status,
-      message: error.message,
-      stack: error.stack,
-    });
+export default function errorMiddleware(error, req, res, next) {
+  if (res.headersSent) return next(error);
+  if (error instanceof ServiceError) return res.status(error.statusCode).json(error.payload);
+  if (error instanceof multer.MulterError || error.message === "File type not allowed") {
+    const tooLarge = error.code === "LIMIT_FILE_SIZE";
+    return res.status(tooLarge ? 413 : 400).json({ errors: [{ msg: tooLarge ? "File is too large." : error.message }] });
   }
-
-  // Production
-  return res.status(error.statusCode).json({
+  const statusCode = error.statusCode || 500;
+  return res.status(statusCode).json({
     status: error.status,
-    message: error.message,
+    message: error.message || "Internal Server Error",
+    ...(process.env.NODE_ENV === "development" ? { stack: error.stack } : {}),
   });
-};
-
-export default errorMiddleware;
+}

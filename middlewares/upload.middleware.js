@@ -1,19 +1,15 @@
 import multer from "multer";
-import AppError from "../utils/AppError.js";
 
-// Configure multer for memory storage
 const storage = multer.memoryStorage();
-
-const fileFilter = (req, file, cb) => {
-  if (file.mimetype.startsWith("image/")) {
-    cb(null, true);
-  } else {
-    cb(new AppError("Only image files are allowed", 400), false);
-  }
-};
-
-export const upload = multer({
-  storage: storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
-  fileFilter: fileFilter,
+export const avatarUpload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+export const contentUpload = multer({ storage, limits: { fileSize: 200 * 1024 * 1024, files: 5 } });
+export const mediaUpload = multer({
+  storage,
+  limits: { fileSize: 200 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, callback) {
+    const allowed = ["image/jpeg", "image/png", "image/gif", "application/pdf",
+      "video/mp4", "video/quicktime", "audio/mpeg", "audio/wav"];
+    if (!allowed.includes(file.mimetype)) return callback(new Error("File type not allowed"), false);
+    callback(null, true);
+  },
 });

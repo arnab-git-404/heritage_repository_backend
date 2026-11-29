@@ -1,3 +1,4 @@
+import { requireAuth } from "../middlewares/auth.middleware.js";
 import { Router } from "express";
 import {
   getProfileController,
@@ -5,10 +6,11 @@ import {
   deleteProfileController,
   uploadAvatarController,
 } from "../controllers/user.controller.js";
-import { upload } from "../middlewares/upload.middleware.js";
+import { avatarUpload as upload } from "../middlewares/upload.middleware.js";
 
 
 const router = Router();
+router.use(requireAuth);
 
 router.get("/profile", getProfileController);
 router.patch("/update-profile", updateProfileController);

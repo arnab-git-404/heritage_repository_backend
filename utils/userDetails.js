@@ -2,7 +2,7 @@ import UserDetails from "../models/UserDetails.js";
 
 // Non-authorization profile fields that live on UserDetails. `role` is not
 // among them - it lives directly on User as a Role reference, since it drives
-// permissions. See models/User.js and middleware/rbac.js.
+// permissions. See models/User.js and middlewares/rbac.middleware.js.
 export const DETAIL_FIELDS = [
   "country",
   "state",

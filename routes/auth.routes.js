@@ -1,11 +1,49 @@
 import { Router } from "express";
-import { registerController, loginController, logoutController, refreshTokenController } from "../controllers/auth.controller.js";
+import * as controller from "../controllers/auth.controller.js";
+import { requireAuth } from "../middlewares/auth.middleware.js";
+import { avatarUpload as upload } from "../middlewares/upload.middleware.js";
+import { body } from "express-validator";
+import { validateRequest } from "../middlewares/validation.middleware.js";
 
 const router = Router();
 
-router.post("/register", registerController);
-router.post("/login", loginController);
-router.post("/logout", logoutController);
-router.post("/refresh-token", refreshTokenController);
+router.post('/register', [
+  body('name', 'Name is required').not().isEmpty(),
+  body('email', 'Please include a valid email').isEmail(),
+], validateRequest, controller.register);
+
+router.post('/login', [
+  body('email', 'Please include a valid email').isEmail(),
+  body('password', 'Password is required').exists()
+], validateRequest, controller.login);
+
+router.post('/forgot-password', [body('email', 'Please include a valid email').isEmail()], validateRequest, controller.forgotPassword);
+
+router.post('/reset-password', [
+  body('token', 'Token is required').isString().notEmpty(),
+  body('password')
+    .isString()
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*[^A-Za-z0-9]).{8,}$/)
+    .withMessage('Password must be at least 8 characters and include uppercase, lowercase, and a special character')
+], validateRequest, controller.resetPassword);
+
+router.post('/refresh-token', controller.refreshToken);
+
+router.get('/me', requireAuth, controller.getProfile);
+
+router.delete('/me', requireAuth, controller.deleteProfile);
+
+router.patch('/profile', requireAuth, [
+  body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
+  body('country').optional().trim(),
+  body('state').optional().trim(),
+  body('tribe').optional().trim(),
+  body('village').optional().trim(),
+  body('bio').optional().trim(),
+], validateRequest, controller.updateProfile);
+
+router.post('/avatar', requireAuth, upload.single('avatar'), controller.uploadAvatar);
+
+router.post("/logout", controller.logout);
 
 export default router;

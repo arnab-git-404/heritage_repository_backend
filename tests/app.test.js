@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { once } from "node:events";
+import mongoose from "mongoose";
+import jwt from "jsonwebtoken";
+import app from "../app.js";
+import User from "../models/User.js";
+import UserDetails from "../models/UserDetails.js";
+import Role from "../models/Role.js";
+import Permission from "../models/Permission.js";
+import Submission from "../models/Submission.js";
+import { DEFAULT_ROLE } from "../constants/roles.js";
+
+let listener;
+let base;
+const originalSecret = process.env.JWT_SECRET;
+const userId = "000000000000000000000001";
+const roleId = "000000000000000000000002";
+const submissionId = "000000000000000000000003";
+const token = () => jwt.sign({ user: { id: userId } }, process.env.JWT_SECRET);
+const post = data => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+const request = (path, options) => fetch(`${base}${path}`, options);
+
+before(async () => {
+  process.env.JWT_SECRET = "backend-structure-test-secret";
+  listener = app.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  base = `http://127.0.0.1:${listener.address().port}`;
+});
+
+after(async () => {
+  if (originalSecret === undefined) delete process.env.JWT_SECRET;
+  else process.env.JWT_SECRET = originalSecret;
+  await new Promise(resolve => {
+    listener.close(resolve);
+    listener.closeAllConnections();
+  });
+});
+
+test("the assembled app serves system and reference routes", async () => {
+  assert.equal((await request("/")).status, 200);
+  assert.equal((await (await request("/api/health")).json()).status, "OK");
+  const villages = await request("/api/reference/villages?country=India&state=Odisha");
+  assert.ok((await villages.json()).includes("Chilika"));
+  assert.ok((await (await request("/api/reference/preloaded-tribes")).json()).includes("Ao"));
+});
+
+test("all private API groups enforce authentication before accessing storage", async () => {
+  for (const path of ["/api/auth/me", "/api/users/profile", "/api/admin/stats",
+    "/api/submissions/my", `/api/submissions/${submissionId}/versions`,
+    "/api/amendments/my", "/api/collab/requests"]) {
+    assert.equal((await request(path)).status, 401, path);
+  }
+  assert.equal((await request("/api/uploads", { method: "POST" })).status, 401);
+});
+
+test("invalid auth inputs are rejected before services run", async () => {
+  const response = await request("/api/auth/register", post({ email: "invalid" }));
+  assert.equal(response.status, 400);
+  assert.ok((await response.json()).errors.length >= 2);
+  const reset = await request("/api/auth/reset-password", post({ token: "example", password: "weak" }));
+  assert.equal(reset.status, 400);
+});
+
+test("login returns the bearer token expected by the ERP", async t => {
+  const connect = t.mock.method(mongoose, "connect", async () => ({ connection: { host: "fixture", name: "fixture" } }));
+  t.mock.method(User, "findOne", ({ email }) => {
+    assert.equal(email, "visitor@example.test");
+    return { select: async () => ({ id: userId, comparePassword: async password => password === "Example!123" }) };
+  });
+  const response = await request("/api/auth/login", post({ email: "visitor@example.test", password: "Example!123" }));
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(jwt.verify(result.token, process.env.JWT_SECRET).user.id, userId);
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.equal(connect.mock.callCount(), 1);
+});
+
+test("registration creates a default role and profile through the canonical service", async t => {
+  t.mock.method(mongoose, "connect", async () => ({ connection: { host: "fixture", name: "fixture" } }));
+  t.mock.method(User, "findOne", async () => null);
+  t.mock.method(Role, "findOne", async filter => {
+    assert.equal(filter.name, DEFAULT_ROLE);
+    return { _id: roleId };
+  });
+  const saved = t.mock.method(User.prototype, "save", async function() {
+    assert.equal(String(this.role), roleId);
+    return this;
+  });
+  const details = t.mock.method(UserDetails, "create", async input => input);
+  const response = await request("/api/auth/register", post({
+    name: "Example Visitor", email: "visitor@example.test", password: "Example!123",
+  }));
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.ok(jwt.verify(result.token, process.env.JWT_SECRET).user.id);
+  assert.equal(saved.mock.callCount(), 1);
+  assert.equal(details.mock.callCount(), 1);
+});
+
+test("permission checks reject an authenticated user without the required grant", async t => {
+  t.mock.method(User, "findById", () => ({ select: async () => ({ role: roleId }) }));
+  t.mock.method(Permission, "findOne", () => ({ select: async () => null }));
+  const response = await request("/api/admin/stats", { headers: { Authorization: `Bearer ${token()}` } });
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).errors[0].msg, "Insufficient permissions");
+});
+
+test("revision access checks ownership and validates IDs", async t => {
+  const lookup = t.mock.method(Submission, "findOne", async filter => {
+    assert.equal(filter.userId, userId);
+    assert.equal(filter._id, submissionId);
+    return null;
+  });
+  const headers = { Authorization: `Bearer ${token()}` };
+  assert.equal((await request(`/api/submissions/${submissionId}/versions`, { headers })).status, 404);
+  assert.equal((await request("/api/submissions/not-an-id/versions", { headers })).status, 400);
+  assert.equal(lookup.mock.callCount(), 1);
+});
+
+test("avatar and standalone uploads keep their missing-file error responses", async () => {
+  const headers = { Authorization: `Bearer ${token()}` };
+  for (const path of ["/api/auth/avatar", "/api/uploads"]) {
+    const response = await request(path, { method: "POST", headers });
+    assert.equal(response.status, 400);
+    assert.ok((await response.json()).errors[0].msg);
+  }
+});
+
+test("forwarded upload errors reach the final error middleware", async () => {
+  const form = new FormData();
+  form.set("file", new Blob(["unsupported"], { type: "text/plain" }), "note.txt");
+  const response = await request("/api/uploads", {
+    method: "POST", headers: { Authorization: `Bearer ${token()}` }, body: form,
+  });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).errors[0].msg, "File type not allowed");
+});
+
+test("logout succeeds for the bearer client", async () => {
+  const response = await request("/api/auth/logout", { method: "POST" });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).message, "Logged out successfully");
+});

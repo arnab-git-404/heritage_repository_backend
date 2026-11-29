@@ -1,10 +1,24 @@
-import {Router} from 'express';
-import userRoutes from './user.routes.js'
-import authRoutes from './auth.routes.js';
+import { Router } from "express";
+import authRoutes from "./auth.routes.js";
+import userRoutes from "./user.routes.js";
+import adminRoutes from "./admin.routes.js";
+import submissionsRoutes from "./submissions.routes.js";
+import approvedRoutes from "./approved.routes.js";
+import uploadsRoutes from "./uploads.routes.js";
+import referenceRoutes from "./reference.routes.js";
+import contactRoutes from "./contact.routes.js";
+import collaborationRoutes from "./collaboration.routes.js";
+import amendmentsRoutes from "./amendments.routes.js";
 
 const router = Router();
-
-router.use('/users', userRoutes);
-router.use('/auth', authRoutes);
-
+router.use("/auth", authRoutes);
+router.use("/users", userRoutes);
+router.use("/admin", adminRoutes);
+router.use("/submissions", submissionsRoutes);
+router.use("/approved", approvedRoutes);
+router.use("/uploads", uploadsRoutes);
+router.use("/reference", referenceRoutes);
+router.use("/contact", contactRoutes);
+router.use("/collab", collaborationRoutes);
+router.use("/amendments", amendmentsRoutes);
 export default router;

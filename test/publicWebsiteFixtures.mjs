@@ -1,8 +1,8 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createApprovedRouter } from "../routes/approved.js";
-import { createContactRouter } from "../routes/contact.js";
+import { createApprovedRouter } from "../routes/approved.routes.js";
+import { createContactRouter } from "../routes/contact.routes.js";
 
 export const publicId = "000000000000000000000001";
 export const restrictedId = "000000000000000000000002";
