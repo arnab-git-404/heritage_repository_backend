@@ -3,7 +3,7 @@
   "info": {
     "title": "Heritage Repository Public Website API",
     "version": "1.1.0",
-    "description": "Public discovery and contact API. Existing list consumers retain the array response unless paged=true. Consent documents, signatures, contributor emails, and verification files are excluded. Non-public items expose metadata without original or translation URLs."
+    "description": "Public discovery and contact API. Existing list consumers retain the array response unless paged=true. Consent documents, signatures, contributor emails, and verification files are excluded. Non-public items expose catalogue metadata only: no description, cultural significance, background, original or translation URLs."
   },
   "servers": [{ "url": "http://localhost:5000/api" }],
   "paths": {
@@ -42,7 +42,7 @@
             "name": "q",
             "in": "query",
             "schema": { "type": "string", "maxLength": 200 },
-            "description": "Case-insensitive literal search of title, description, keywords, and community."
+            "description": "Case-insensitive literal search of title, keywords, and community, plus description for public items only."
           },
           {
             "name": "country",
@@ -301,7 +301,6 @@
         "required": [
           "_id",
           "title",
-          "description",
           "accessTier",
           "keywords",
           "contentWarnings"
@@ -309,7 +308,18 @@
         "properties": {
           "_id": { "type": "string" },
           "title": { "type": "string" },
-          "description": { "type": "string" },
+          "description": {
+            "type": "string",
+            "description": "Present only for public items."
+          },
+          "culturalSignificance": {
+            "type": "string",
+            "description": "Present only for public items."
+          },
+          "backgroundInfo": {
+            "type": "string",
+            "description": "Present only for public items."
+          },
           "accessTier": { "type": "string" },
           "keywords": { "type": "array", "items": { "type": "string" } },
           "contentWarnings": { "type": "array", "items": { "type": "string" } },

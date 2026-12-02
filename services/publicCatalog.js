@@ -2,7 +2,6 @@ const metadataFields = [
   "_id",
   "submissionId",
   "title",
-  "description",
   "country",
   "stateRegion",
   "tribe",
@@ -11,8 +10,6 @@ const metadataFields = [
   "keywords",
   "language",
   "dateOfRecording",
-  "culturalSignificance",
-  "backgroundInfo",
   "contentFileType",
   "accessTier",
   "contentWarnings",
@@ -26,6 +23,16 @@ const metadataFields = [
 export function isPublicContent(content) {
   return String(content.accessTier).toLowerCase() === "public";
 }
+
+// Written knowledge is shared only for public items; restricted and sacred items
+// expose catalogue metadata (title, community, domain) so visitors can request access.
+const publicOnlyFields = [
+  "description",
+  "culturalSignificance",
+  "backgroundInfo",
+  "contentUrl",
+  "translationFileUrl",
+];
 
 // Public archive responses never contain consent documents, signatures, email
 // addresses, verification files, or internal Cloudinary identifiers.
@@ -45,10 +52,9 @@ export function publicContent(content) {
     permissionType: content.consent?.permissionType || [],
     duration: content.consent?.duration,
   };
-  if (isPublicContent(content)) {
-    result.contentUrl = content.contentUrl;
-    result.translationFileUrl = content.translationFileUrl;
-  }
+  if (isPublicContent(content))
+    for (const key of publicOnlyFields)
+      if (content[key] !== undefined) result[key] = content[key];
   return result;
 }
 
@@ -89,9 +95,11 @@ export function parseCatalogQuery(input) {
   }
   const search = value("q");
   if (search)
-    query.$or = ["title", "description", "keywords", "tribe"].map((field) => ({
-      [field]: literal(search),
-    }));
+    query.$or = [
+      ...["title", "keywords", "tribe"].map((field) => ({ [field]: literal(search) })),
+      // Matching hidden descriptions would reveal what a restricted item says.
+      { description: literal(search), accessTier: /^public$/i },
+    ];
   const sortKey = value("sort", "latest");
   const sorts = {
     latest: { approvedAt: -1, _id: -1 },

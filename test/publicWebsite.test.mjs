@@ -106,6 +106,23 @@ test("public responses exclude private consent, contributor email, and internal 
   assert.equal(restricted.consent.permissionType[0], "Research");
 });
 
+test("restricted items never expose or leak their written knowledge", async (t) => {
+  const { request } = await server(t);
+  for (const path of ["/approved", `/approved/${restrictedId}`]) {
+    const text = await (await request(path)).text();
+    for (const hidden of ["Hidden sacred", "Hidden significance", "Hidden background"])
+      assert.equal(text.includes(hidden), false, `${path} exposed ${hidden}`);
+  }
+  const restricted = await (await request(`/approved/${restrictedId}`)).json();
+  assert.equal(restricted.title, "Archive recording 2");
+  // Searching for words only found in a hidden description must not reveal the item.
+  const search = await (await request("/approved?paged=true&q=sacred%20knowledge")).json();
+  assert.equal(search.total, 0);
+  // Public descriptions stay searchable.
+  const publicSearch = await (await request("/approved?paged=true&q=Community-provided")).json();
+  assert.equal(publicSearch.total, 25);
+});
+
 test("missing IDs return 404 and non-public downloads cannot increment counts", async (t) => {
   const { request, records } = await server(t);
   assert.equal((await request("/approved/not-an-id")).status, 404);

@@ -14,7 +14,14 @@ export function makeRecords() {
       index === 0
         ? "Community [ritual] recording"
         : `Archive recording ${index + 1}`,
-    description: "Community-provided context for a cultural recording.",
+    description:
+      index === 1
+        ? "Hidden sacred knowledge text"
+        : "Community-provided context for a cultural recording.",
+    ...(index === 1 && {
+      culturalSignificance: "Hidden significance text",
+      backgroundInfo: "Hidden background text",
+    }),
     country: "India",
     stateRegion: "Nagaland",
     tribe: "Example community",
