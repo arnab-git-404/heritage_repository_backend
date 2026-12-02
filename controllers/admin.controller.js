@@ -80,7 +80,7 @@ export async function getUser(req, res, next) {
 
 export async function updateUserRole(req, res, next) {
   try {
-    const result = await service.updateUserRole({ id: req.params.id, data: req.body });
+    const result = await service.updateUserRole({ id: req.params.id, data: req.body, actorId: req.userId });
     return res.status(200).json(result);
   } catch (error) {
     if (error instanceof ServiceError) return res.status(error.statusCode).json(error.payload);
@@ -91,7 +91,7 @@ export async function updateUserRole(req, res, next) {
 
 export async function deleteUser(req, res, next) {
   try {
-    const result = await service.deleteUser({ id: req.params.id });
+    const result = await service.deleteUser({ id: req.params.id, actorId: req.userId });
     return res.status(200).json(result);
   } catch (error) {
     if (error instanceof ServiceError) return res.status(error.statusCode).json(error.payload);

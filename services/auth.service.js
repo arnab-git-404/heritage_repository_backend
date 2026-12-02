@@ -185,8 +185,13 @@ export async function refreshToken(input) {
     throw new ServiceError(401, { errors: [{ msg: 'No token provided' }] });
   }
 
-  // Verify the existing token
+  // Signature must be valid; an expired token is renewable only within a short grace window,
+  // otherwise a leaked token could be refreshed forever.
   const decoded = jwt.verify(token, process.env.JWT_SECRET, { ignoreExpiration: true });
+  const REFRESH_GRACE_SECONDS = 7 * 24 * 60 * 60;
+  if (!decoded?.user?.id || (decoded.exp && decoded.exp + REFRESH_GRACE_SECONDS < Date.now() / 1000)) {
+    throw new ServiceError(401, { errors: [{ msg: 'Session expired. Please log in again.' }] });
+  }
 
   await dbConnect();
 

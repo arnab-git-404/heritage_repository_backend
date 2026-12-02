@@ -8,6 +8,7 @@ import { dbConnect } from '../utils/db.js';
 import AmendmentRequest from '../models/AmendmentRequest.js';
 import { attachUserDetails } from '../utils/userDetails.js';
 import { uploadContentFile as uploadToCloudinary } from "./storage.service.js";
+import { parseJsonField } from "../utils/sanitize.js";
 import ServiceError from "../utils/ServiceError.js";
 
 export async function createSubmission(input) {
@@ -164,12 +165,12 @@ export async function createSubmission(input) {
       consentType,
       consentNames,
       consentDate,
-      permissionType: typeof permissionType === 'string' ? JSON.parse(permissionType) : permissionType,
+      permissionType: typeof permissionType === 'string' ? parseJsonField(permissionType, "permissionType") : permissionType,
       duration: consentDuration,
       digitalSignature
     },
     accessTier,
-    contentWarnings: typeof contentWarnings === 'string' ? JSON.parse(contentWarnings) : contentWarnings || [],
+    contentWarnings: typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings || [],
     warningOtherText,
     translationFileUrl,
     translationCloudinaryId,
@@ -345,7 +346,7 @@ export async function updateSubmission(input) {
   if (culturalSignificance) existingSubmission.culturalSignificance = culturalSignificance;
   if (contentFileType) existingSubmission.contentFileType = contentFileType;
   if (accessTier) existingSubmission.accessTier = accessTier;
-  if (contentWarnings) existingSubmission.contentWarnings = typeof contentWarnings === 'string' ? JSON.parse(contentWarnings) : contentWarnings;
+  if (contentWarnings) existingSubmission.contentWarnings = typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings;
   if (warningOtherText) existingSubmission.warningOtherText = warningOtherText;
   if (backgroundInfo) existingSubmission.backgroundInfo = backgroundInfo;
 
@@ -376,7 +377,7 @@ export async function updateSubmission(input) {
   if (consentType) existingSubmission.consent.consentType = consentType;
   if (consentNames) existingSubmission.consent.consentNames = consentNames;
   if (consentDate) existingSubmission.consent.consentDate = consentDate;
-  if (permissionType) existingSubmission.consent.permissionType = typeof permissionType === 'string' ? JSON.parse(permissionType) : permissionType;
+  if (permissionType) existingSubmission.consent.permissionType = typeof permissionType === 'string' ? parseJsonField(permissionType, "permissionType") : permissionType;
   if (consentDuration) existingSubmission.consent.duration = consentDuration;
   if (digitalSignature) existingSubmission.consent.digitalSignature = digitalSignature;
 

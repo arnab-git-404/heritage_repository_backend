@@ -184,10 +184,4 @@ const amendmentRequestSchema = new mongoose.Schema(
   },
 );
 
-// Compound indexes for efficient queries
-// amendmentRequestSchema.index({ submissionId: 1, status: 1 });
-// amendmentRequestSchema.index({ userId: 1, status: 1 });
-// amendmentRequestSchema.index({ status: 1, requestedAt: -1 });
-// amendmentRequestSchema.index({ submissionId: 1, versionNumber: -1 });
-
 export default mongoose.model("AmendmentRequest", amendmentRequestSchema);

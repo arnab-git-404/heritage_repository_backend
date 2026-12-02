@@ -34,10 +34,6 @@ async function archiveSubmission(submissionId) {
   return { revisionsLinked: 1 + publications.length + amendments.length };
 }
 
-export async function backfillSubmission(submissionId) {
-  return withHistoryLock(submissionId, () => archiveSubmission(submissionId));
-}
-
 export async function deleteSubmissionPreservingHistory(submissionId) {
   return withHistoryLock(submissionId, async () => {
     // Retain legacy media too, before removing the documents that identify its owner.

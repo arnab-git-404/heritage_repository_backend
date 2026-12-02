@@ -196,7 +196,3 @@ export async function cancelAmendment(amendmentId, userId) {
     return cancelled;
   });
 }
-
-export async function resumeReview(submissionId) {
-  return withHistoryLock(submissionId, () => finishReview(submissionId));
-}

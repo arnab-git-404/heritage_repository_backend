@@ -5,6 +5,7 @@ import Submission from '../models/Submission.js';
 import ApprovedContent from '../models/ApprovedContent.js';
 import { dbConnect } from '../utils/db.js';
 import { uploadContentFile as uploadToCloudinary } from "./storage.service.js";
+import { parseJsonField } from "../utils/sanitize.js";
 import ServiceError from "../utils/ServiceError.js";
 
 function getChangeType(value) {
@@ -197,7 +198,7 @@ export async function createAmendment(input) {
 
   if (contentWarnings !== undefined) {
     proposedChanges.contentWarnings = typeof contentWarnings === 'string'
-      ? JSON.parse(contentWarnings)
+      ? parseJsonField(contentWarnings, "contentWarnings")
       : contentWarnings;
   }
 
@@ -265,7 +266,7 @@ export async function createAmendment(input) {
 
   if (permissionType !== undefined) {
     proposedChanges.consent.permissionType = typeof permissionType === 'string'
-      ? JSON.parse(permissionType)
+      ? parseJsonField(permissionType, "permissionType")
       : permissionType;
   }
 

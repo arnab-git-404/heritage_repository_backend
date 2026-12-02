@@ -188,7 +188,6 @@ const submissionSchema = new mongoose.Schema({
   statusChangeReason: String,
   approvedAt: Date,
 
-
   previousVersion: {
     type: Object,
     required: false
@@ -211,10 +210,5 @@ const submissionSchema = new mongoose.Schema({
   timestamps: true,
   optimisticConcurrency: true
 });
-
-// Index for faster queries
-// submissionSchema.index({ userId: 1, status: 1 });
-// submissionSchema.index({ status: 1, createdAt: -1 });
-// submissionSchema.index({ country: 1, tribe: 1 });
 
 export default mongoose.model('Submission', submissionSchema);

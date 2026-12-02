@@ -11,6 +11,7 @@ import Permission from "../models/Permission.js";
 import RolePermission from "../models/RolePermission.js";
 import { mergeUserWithDetails, mergeUsersWithDetails, attachUserDetails } from "../utils/userDetails.js";
 import ServiceError from "../utils/ServiceError.js";
+import { escapeHtml, escapeRegex, pageParams } from "../utils/sanitize.js";
 
 export async function getStats() {
   const [
@@ -25,17 +26,17 @@ export async function getStats() {
     recentSubmissions,
   ] = await Promise.all([
     User.countDocuments(),
-    AmendmentRequest.countDocuments(),
     Submission.countDocuments({ status: "pending" }),
     Submission.countDocuments({ status: "approved" }),
     Submission.countDocuments({ status: "rejected" }),
+    AmendmentRequest.countDocuments({ status: "pending" }),
     ApprovedContent.aggregate([
       { $group: { _id: null, total: { $sum: "$views" } } },
     ]),
     ApprovedContent.aggregate([
       { $group: { _id: null, total: { $sum: "$downloads" } } },
     ]),
-    User.find().sort({ createdAt: -1 }).limit(5).select("-password"),
+    User.find().sort({ createdAt: -1 }).limit(5).select("-password").populate("role", "name"),
     Submission.find()
       .sort({ createdAt: -1 })
       .limit(5)
@@ -60,16 +61,20 @@ export async function getStats() {
 export async function listSubmissions(input) {
   const { status = "pending", page = 1, limit = 20, search = "" } = input.filters;
 
+  if (!["pending", "approved", "rejected"].includes(String(status))) {
+    throw new ServiceError(400, { errors: [{ msg: "Invalid status" }] });
+  }
   const query = { status };
   if (search) {
+    const pattern = escapeRegex(search);
     query.$or = [
-      { title: { $regex: search, $options: "i" } },
-      { description: { $regex: search, $options: "i" } },
-      { tribe: { $regex: search, $options: "i" } },
+      { title: { $regex: pattern, $options: "i" } },
+      { description: { $regex: pattern, $options: "i" } },
+      { tribe: { $regex: pattern, $options: "i" } },
     ];
   }
 
-  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const { page: pageNo, limit: perPage, skip } = pageParams(page, limit);
 
   const [submissions, total] = await Promise.all([
     Submission.find(query)
@@ -81,7 +86,7 @@ export async function listSubmissions(input) {
       .populate("reviewedBy", "name email")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(perPage)
       .select("-__v"),
     Submission.countDocuments(query),
   ]);
@@ -96,9 +101,9 @@ export async function listSubmissions(input) {
     submissions: submissionsWithDetails,
     pagination: {
       total,
-      page: parseInt(page),
-      pages: Math.ceil(total / parseInt(limit)),
-      limit: parseInt(limit),
+      page: pageNo,
+      pages: Math.ceil(total / perPage),
+      limit: perPage,
     },
   };
 }
@@ -164,9 +169,9 @@ export async function reviewSubmissionStatus(input) {
         subject: "Heritage Repository - Submission Rejected",
         html: `
           <h2>Submission Rejected</h2>
-          <p>Dear ${userName},</p>
-          <p>Unfortunately, your submission "<strong>${submission.title}</strong>" has been rejected.</p>
-          ${reason ? `<p><strong>Reason:</strong> ${reason}</p>` : ""}
+          <p>Dear ${escapeHtml(userName)},</p>
+          <p>Unfortunately, your submission "<strong>${escapeHtml(submission.title)}</strong>" has been rejected.</p>
+          ${reason ? `<p><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ""}
           <p>If you have any questions, please contact our support team.</p>
           <br>
           <p>Best regards,<br>Heritage Repository Team</p>
@@ -188,8 +193,8 @@ export async function reviewSubmissionStatus(input) {
         subject: "Heritage Repository - Submission Approved",
         html: `
           <h2>Submission Approved! 🎉</h2>
-          <p>Dear ${userName},</p>
-          <p>Congratulations! Your submission "<strong>${submission.title}</strong>" has been approved and is now live on the Heritage Repository.</p>
+          <p>Dear ${escapeHtml(userName)},</p>
+          <p>Congratulations! Your submission "<strong>${escapeHtml(submission.title)}</strong>" has been approved and is now live on the Heritage Repository.</p>
           <p>Thank you for contributing to preserving cultural heritage.</p>
           <br>
           <p>Best regards,<br>Heritage Repository Team</p>
@@ -224,10 +229,10 @@ export async function deleteSubmission(input) {
       subject: "Heritage Repository - Submission Deleted",
       html: `
         <h2>Submission Deleted</h2>
-        <p>Dear ${userName},</p>
-        <p>Your submission "<strong>${submission.title}</strong>" has been deleted from the Heritage Repository.</p>
+        <p>Dear ${escapeHtml(userName)},</p>
+        <p>Your submission "<strong>${escapeHtml(submission.title)}</strong>" has been deleted from the Heritage Repository.</p>
         ${submission.rejectionReason
-          ? `<p><strong>Previous rejection reason:</strong> ${submission.rejectionReason}</p>`
+          ? `<p><strong>Previous rejection reason:</strong> ${escapeHtml(submission.rejectionReason)}</p>`
           : ""
         }
         <p>If you have any questions, please contact our support team.</p>
@@ -246,12 +251,13 @@ export async function listUsers(input) {
 
   const query = {};
   if (search) {
+    const pattern = escapeRegex(search);
     const orConditions = [
-      { name: { $regex: search, $options: "i" } },
-      { email: { $regex: search, $options: "i" } },
+      { name: { $regex: pattern, $options: "i" } },
+      { email: { $regex: pattern, $options: "i" } },
     ];
     const tribeMatches = await UserDetails.find({
-      tribe: { $regex: search, $options: "i" },
+      tribe: { $regex: pattern, $options: "i" },
     }).select("user");
     if (tribeMatches.length) {
       orConditions.push({ _id: { $in: tribeMatches.map((d) => d.user) } });
@@ -259,11 +265,11 @@ export async function listUsers(input) {
     query.$or = orConditions;
   }
   if (role) {
-    const roleDoc = await Role.findOne({ name: role }).select("_id");
+    const roleDoc = await Role.findOne({ name: String(role) }).select("_id");
     query.role = roleDoc ? roleDoc._id : null;
   }
 
-  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const { page: pageNo, limit: perPage, skip } = pageParams(page, limit);
 
   const [users, total] = await Promise.all([
     User.find(query)
@@ -271,7 +277,7 @@ export async function listUsers(input) {
       .populate("role", "name")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit)),
+      .limit(perPage),
     User.countDocuments(query),
   ]);
 
@@ -281,9 +287,9 @@ export async function listUsers(input) {
     users: usersWithDetails,
     pagination: {
       total,
-      page: parseInt(page),
-      pages: Math.ceil(total / parseInt(limit)),
-      limit: parseInt(limit),
+      page: pageNo,
+      pages: Math.ceil(total / perPage),
+      limit: perPage,
     },
   };
 }
@@ -296,12 +302,13 @@ export async function getUser(input) {
   }
 
   // Get user's submissions
-  const [submissions, approvedCount, pendingCount, rejectedCount, details] =
+  const [submissions, totalCount, approvedCount, pendingCount, rejectedCount, details] =
     await Promise.all([
       Submission.find({ userId: user._id })
         .sort({ createdAt: -1 })
         .limit(10)
         .select("title status culturalDomain createdAt"),
+      Submission.countDocuments({ userId: user._id }),
       Submission.countDocuments({ userId: user._id, status: "approved" }),
       Submission.countDocuments({ userId: user._id, status: "pending" }),
       Submission.countDocuments({ userId: user._id, status: "rejected" }),
@@ -311,7 +318,7 @@ export async function getUser(input) {
   return {
     user: mergeUserWithDetails(user, details),
     stats: {
-      totalSubmissions: submissions.length,
+      totalSubmissions: totalCount,
       approved: approvedCount,
       pending: pendingCount,
       rejected: rejectedCount,
@@ -322,8 +329,11 @@ export async function getUser(input) {
 
 export async function updateUserRole(input) {
   const { role } = input.data;
+  if (input.actorId && String(input.actorId) === String(input.id)) {
+    throw new ServiceError(400, { errors: [{ msg: "You cannot change your own role" }] });
+  }
 
-  const roleDoc = await Role.findOne({ name: role });
+  const roleDoc = await Role.findOne({ name: String(role) });
   if (!roleDoc) {
     throw new ServiceError(400, { errors: [{ msg: "Invalid role" }] });
   }
@@ -347,6 +357,9 @@ export async function updateUserRole(input) {
 }
 
 export async function deleteUser(input) {
+  if (input.actorId && String(input.actorId) === String(input.id)) {
+    throw new ServiceError(400, { errors: [{ msg: "You cannot delete your own account here" }] });
+  }
   const user = await User.findById(input.id);
 
   if (!user) {
@@ -473,8 +486,8 @@ export async function deleteRole(input) {
 export async function listAmendments(input) {
   const { status = 'pending', page = 1, limit = 20 } = input.filters;
 
-  const query = { status };
-  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const query = { status: String(status) };
+  const { page: pageNo, limit: perPage, skip } = pageParams(page, limit);
 
   const [amendments, total] = await Promise.all([
     AmendmentRequest.find(query)
@@ -484,7 +497,7 @@ export async function listAmendments(input) {
       .populate('reviewedBy', 'name email')
       .sort({ requestedAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit)),
+      .limit(perPage),
     AmendmentRequest.countDocuments(query)
   ]);
 
@@ -498,9 +511,9 @@ export async function listAmendments(input) {
     amendments: amendmentsWithDetails,
     pagination: {
       total,
-      page: parseInt(page),
-      pages: Math.ceil(total / parseInt(limit)),
-      limit: parseInt(limit)
+      page: pageNo,
+      pages: Math.ceil(total / perPage),
+      limit: perPage
     }
   };
 }
@@ -581,10 +594,10 @@ export async function reviewAmendmentStatus(input) {
         subject: `Amendment Approved - v${amendment.versionNumber}`,
         html: `
           <h2>Amendment Approved! 🎉</h2>
-          <p>Dear ${userName},</p>
+          <p>Dear ${escapeHtml(userName)},</p>
           <p>Your amendment request has been approved and is now live as <strong>Version ${amendment.versionNumber}</strong>.</p>
-          <p><strong>Changes:</strong> ${amendment.changesSummary}</p>
-          ${reviewNotes ? `<p><strong>Admin notes:</strong> ${reviewNotes}</p>` : ''}
+          <p><strong>Changes:</strong> ${escapeHtml(amendment.changesSummary)}</p>
+          ${reviewNotes ? `<p><strong>Admin notes:</strong> ${escapeHtml(reviewNotes)}</p>` : ''}
           <p>Your content is now updated with the new changes.</p>
           <br>
           <p>Best regards,<br>Heritage Repository Team</p>
@@ -612,10 +625,10 @@ export async function reviewAmendmentStatus(input) {
         subject: 'Amendment Rejected',
         html: `
           <h2>Amendment Rejected</h2>
-          <p>Dear ${userName},</p>
+          <p>Dear ${escapeHtml(userName)},</p>
           <p>Unfortunately, your amendment request for <strong>Version ${amendment.versionNumber}</strong> was not approved.</p>
-          <p><strong>Your proposed changes:</strong> ${amendment.changesSummary}</p>
-          ${reviewNotes ? `<p><strong>Reason:</strong> ${reviewNotes}</p>` : ''}
+          <p><strong>Your proposed changes:</strong> ${escapeHtml(amendment.changesSummary)}</p>
+          ${reviewNotes ? `<p><strong>Reason:</strong> ${escapeHtml(reviewNotes)}</p>` : ''}
           <p>Your content remains at <strong>Version ${amendment.previousVersionNumber}</strong>.</p>
           <p>You can submit a new amendment request with the necessary corrections.</p>
           <br>

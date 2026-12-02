@@ -101,10 +101,4 @@ const approvedContentSchema = new mongoose.Schema({
   optimisticConcurrency: true
 });
 
-// Indexes for search and filtering
-// approvedContentSchema.index({ country: 1, tribe: 1 });
-// approvedContentSchema.index({ culturalDomain: 1 });
-// approvedContentSchema.index({ keywords: 1 });
-// approvedContentSchema.index({ accessTier: 1 });
-
 export default mongoose.model('ApprovedContent', approvedContentSchema);
