@@ -83,10 +83,12 @@ const submissionSchema = new mongoose.Schema({
     required: true
   },
   village: String,
+  // Allowed values are the admin-managed culturalDomain master list, checked by the services.
   culturalDomain: {
     type: String,
     required: true,
-    enum: ['Folk Song', 'Folk Dance', 'Folk Tale', 'Ritual', 'Material Culture', 'Sacred Site', 'Oral Narrative', 'Other']
+    trim: true,
+    maxlength: 120
   },
   title: {
     type: String,

@@ -7,7 +7,7 @@ test("domain, country and search narrow the admin submission list", () => {
   assert.equal(query.status, "approved");
   assert.equal(query.culturalDomain, "Ritual");
   assert.equal(query.country, "India");
-  assert.equal(query.$or[0].title.$regex, "a\.b");
+  assert.equal(query.$or[0].title.$regex, String.raw`a\.b`);
   assert.equal(rankBy, null);
 });
 

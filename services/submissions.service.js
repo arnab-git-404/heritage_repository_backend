@@ -10,6 +10,7 @@ import { attachUserDetails } from '../utils/userDetails.js';
 import { uploadContentFile as uploadToCloudinary } from "./storage.service.js";
 import { parseJsonField } from "../utils/sanitize.js";
 import ServiceError from "../utils/ServiceError.js";
+import masterData from "./masterData.service.js";
 
 export async function createSubmission(input) {
   console.log('📝 New submission request from user:', input.userId);
@@ -36,6 +37,9 @@ export async function createSubmission(input) {
   if (!description || !keywords) {
     throw new ServiceError(400, { errors: [{ msg: 'Missing required description fields' }] });
   }
+
+  // Checked before any upload, so a bad value never leaves orphaned files.
+  await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
 
   if (!accessTier || !ethicsAgreed || ethicsAgreed !== 'true') {
     throw new ServiceError(400, { errors: [{ msg: 'Ethics agreement is required' }] });
@@ -337,7 +341,10 @@ export async function updateSubmission(input) {
   if (stateRegion) existingSubmission.stateRegion = stateRegion;
   if (tribe) existingSubmission.tribe = tribe;
   if (village) existingSubmission.village = village;
-  if (culturalDomain) existingSubmission.culturalDomain = culturalDomain;
+  if (culturalDomain) {
+    if (culturalDomain !== existingSubmission.culturalDomain) await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
+    existingSubmission.culturalDomain = culturalDomain;
+  }
   if (title) existingSubmission.title = title;
   if (description) existingSubmission.description = description;
   if (keywords) existingSubmission.keywords = typeof keywords === 'string' ? keywords.split(',').map(k => k.trim()) : keywords;

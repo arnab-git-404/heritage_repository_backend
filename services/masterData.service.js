@@ -22,6 +22,15 @@ export function createMasterDataService({ model = MasterData, connect = dbConnec
   };
 
   return {
+    /** Rejects a value that is not an entry of this master list (case-insensitive). */
+    async assertKnown(type, name, label) {
+      await connect();
+      const value = typeof name === "string" ? name.trim() : "";
+      if (!value || !(await model.exists({ type, name: value }).collation(NAME_COLLATION))) {
+        throw fail(400, `Choose a ${label} from the list`);
+      }
+    },
+
     async list({ type, parent }) {
       await connect();
       const filter = { type };

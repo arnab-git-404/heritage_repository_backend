@@ -7,6 +7,7 @@ import { dbConnect } from '../utils/db.js';
 import { uploadContentFile as uploadToCloudinary } from "./storage.service.js";
 import { parseJsonField } from "../utils/sanitize.js";
 import ServiceError from "../utils/ServiceError.js";
+import masterData from "./masterData.service.js";
 
 function getChangeType(value) {
   if (Array.isArray(value)) return 'array';
@@ -180,7 +181,10 @@ export async function createAmendment(input) {
   if (stateRegion !== undefined) proposedChanges.stateRegion = stateRegion;
   if (tribe !== undefined) proposedChanges.tribe = tribe;
   if (village !== undefined) proposedChanges.village = village;
-  if (culturalDomain !== undefined) proposedChanges.culturalDomain = culturalDomain;
+  if (culturalDomain !== undefined) {
+    if (culturalDomain !== currentSnapshot.culturalDomain) await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
+    proposedChanges.culturalDomain = culturalDomain;
+  }
   if (title !== undefined) proposedChanges.title = title;
   if (description !== undefined) proposedChanges.description = description;
 

@@ -43,9 +43,9 @@ after(async () => {
 test("the assembled app serves system and reference routes", async () => {
   assert.equal((await request("/")).status, 200);
   assert.equal((await (await request("/api/health")).json()).status, "OK");
-  const villages = await request("/api/reference/villages?country=India&state=Odisha");
-  assert.ok((await villages.json()).includes("Chilika"));
-  assert.ok((await (await request("/api/reference/preloaded-tribes")).json()).includes("Ao"));
+  // Master lists are public but validated before they reach storage.
+  assert.equal((await request("/api/reference/masters?type=planet")).status, 400);
+  assert.equal((await request("/api/reference/masters?type=state&parent=nope")).status, 400);
 });
 
 test("all private API groups enforce authentication before accessing storage", async () => {
