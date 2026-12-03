@@ -58,14 +58,22 @@ export async function getStats() {
   };
 }
 
-export async function listSubmissions(input) {
-  const { status = "pending", page = 1, limit = 20, search = "" } = input.filters;
+const LIST_SORTS = ["recent", "views", "downloads"];
 
+/** Mongo filter and sort key for the admin submission list; rejects unknown status or sort values. */
+export function submissionListQuery(filters) {
+  const { status = "pending", search = "", culturalDomain = "", country = "", sortBy = "recent" } = filters;
   if (!["pending", "approved", "rejected"].includes(String(status))) {
     throw new ServiceError(400, { errors: [{ msg: "Invalid status" }] });
   }
-  const query = { status };
-  if (search) {
+  if (!LIST_SORTS.includes(String(sortBy))) {
+    throw new ServiceError(400, { errors: [{ msg: "Invalid sort" }] });
+  }
+  const query = { status: String(status) };
+  // Query strings only: an array or object here is ignored rather than passed into the filter.
+  if (typeof culturalDomain === "string" && culturalDomain) query.culturalDomain = culturalDomain;
+  if (typeof country === "string" && country) query.country = country;
+  if (typeof search === "string" && search) {
     const pattern = escapeRegex(search);
     query.$or = [
       { title: { $regex: pattern, $options: "i" } },
@@ -73,29 +81,58 @@ export async function listSubmissions(input) {
       { tribe: { $regex: pattern, $options: "i" } },
     ];
   }
+  // Views and downloads are counted on the publication, so only approved items can rank by them.
+  const rankBy = query.status === "approved" && sortBy !== "recent" ? String(sortBy) : null;
+  return { query, rankBy };
+}
 
-  const { page: pageNo, limit: perPage, skip } = pageParams(page, limit);
+// Ids of one page of submissions ordered by their publication's view or download counter.
+async function idsRankedBy(counter, query, skip, limit) {
+  const rows = await Submission.aggregate([
+    { $match: query },
+    { $lookup: { from: ApprovedContent.collection.name, localField: "_id", foreignField: "submissionId", as: "publication" } },
+    { $addFields: { rank: { $ifNull: [{ $arrayElemAt: [`$publication.${counter}`, 0] }, 0] } } },
+    { $sort: { rank: -1, createdAt: -1 } },
+    { $skip: skip },
+    { $limit: limit },
+    { $project: { _id: 1 } },
+  ]);
+  return rows.map((row) => row._id);
+}
 
-  const [submissions, total] = await Promise.all([
-    Submission.find(query)
-      .populate({
-        path: "userId",
-        select: "name email role",
-        populate: { path: "role", select: "name" },
-      })
-      .populate("reviewedBy", "name email")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(perPage)
-      .select("-__v"),
+export async function listSubmissions(input) {
+  const { query, rankBy } = submissionListQuery(input.filters);
+  const { page: pageNo, limit: perPage, skip } = pageParams(input.filters.page, input.filters.limit);
+
+  const ids = rankBy ? await idsRankedBy(rankBy, query, skip, perPage) : null;
+  const find = Submission.find(ids ? { _id: { $in: ids } } : query)
+    .populate({
+      path: "userId",
+      select: "name email role",
+      populate: { path: "role", select: "name" },
+    })
+    .populate("reviewedBy", "name email")
+    .select("-__v");
+
+  const [found, total] = await Promise.all([
+    ids ? find : find.sort({ createdAt: -1 }).skip(skip).limit(perPage),
     Submission.countDocuments(query),
   ]);
+  const ordered = ids ? ids.map((id) => found.find((s) => s._id.equals(id))).filter(Boolean) : found;
 
-  const submissionsWithDetails = await attachUserDetails(
-    submissions,
-    "userId",
-    ["avatar", "country", "tribe"]
-  );
+  let submissionsWithDetails = await attachUserDetails(ordered, "userId", ["avatar", "country", "tribe"]);
+
+  if (query.status === "approved" && submissionsWithDetails.length) {
+    const publications = await ApprovedContent.find({ submissionId: { $in: submissionsWithDetails.map((s) => s._id) } })
+      .select("submissionId views downloads")
+      .lean();
+    const counters = new Map(publications.map((p) => [String(p.submissionId), p]));
+    submissionsWithDetails = submissionsWithDetails.map((s) => ({
+      ...s,
+      views: counters.get(String(s._id))?.views || 0,
+      downloads: counters.get(String(s._id))?.downloads || 0,
+    }));
+  }
 
   return {
     submissions: submissionsWithDetails,
