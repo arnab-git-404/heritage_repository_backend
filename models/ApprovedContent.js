@@ -36,6 +36,7 @@ const approvedContentSchema = new mongoose.Schema({
   country: { type: String, required: true },
   stateRegion: { type: String, required: true },
   tribe: { type: String, required: true },
+  clan: String,
   village: String,
   culturalDomain: { type: String, required: true },
   title: { type: String, required: true },

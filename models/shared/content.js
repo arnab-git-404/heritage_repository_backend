@@ -23,6 +23,7 @@ export const contentSchema = new mongoose.Schema(
     country: String,
     stateRegion: String,
     tribe: String,
+    clan: String,
     village: String,
     culturalDomain: String,
     title: String,

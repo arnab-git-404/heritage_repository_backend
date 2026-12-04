@@ -82,6 +82,7 @@ const submissionSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  clan: String,
   village: String,
   // Allowed values are the admin-managed culturalDomain master list, checked by the services.
   culturalDomain: {
@@ -136,9 +137,11 @@ const submissionSchema = new mongoose.Schema({
     required: true,
     enum: ['Public', 'Restricted', 'Confidential/Sacred']
   },
+  // Allowed values are the admin-managed contentWarning master list, checked by the services.
   contentWarnings: [{
     type: String,
-    enum: ['Sacred object', 'Deceased person', 'Ritual context', 'Other']
+    trim: true,
+    maxlength: 120
   }],
   warningOtherText: String,
 

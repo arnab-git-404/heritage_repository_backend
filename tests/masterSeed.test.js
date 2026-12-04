@@ -17,12 +17,21 @@ function fakeModel() {
 }
 
 const submissions = {
-  aggregate: async () => [
-    { _id: { country: "India", state: "Nagaland", village: "Chi Village" } },
-    { _id: { country: "india", state: "nagaland", village: "Longwa" } },
-    { _id: { country: "Bhutan", state: "", village: "" } },
-  ],
-  distinct: async (field) => ({ tribe: ["Konyak", "ao"], language: ["Nagamese"], culturalDomain: ["Sacred Site"] })[field] ?? [],
+  // The seed runs two pipelines: distinct places, then (filtered by $match) distinct tribe/clan pairs.
+  aggregate: async ([first]) => first.$match
+    ? [{ _id: { tribe: "Konyak", clan: "Ang" } }, { _id: { tribe: "Sümi", clan: "Chishi" } }]
+    : [
+      { _id: { country: "India", state: "Nagaland", village: "Chi Village" } },
+      { _id: { country: "india", state: "nagaland", village: "Longwa" } },
+      { _id: { country: "Bhutan", state: "", village: "" } },
+    ],
+  distinct: async (field) => ({
+    tribe: ["Konyak", "ao"],
+    language: ["Nagamese"],
+    culturalDomain: ["Sacred Site"],
+    keywords: ["harvest", "Harvest"],
+    contentWarnings: ["Deceased person", "Gender restricted"],
+  })[field] ?? [],
 };
 
 test("seeding links the place hierarchy and merges values already used by submissions", async () => {
@@ -40,6 +49,14 @@ test("seeding links the place hierarchy and merges values already used by submis
   assert.equal(model.rows.filter((r) => r.type === "tribe" && r.name.toLowerCase() === "ao").length, 1);
   assert.ok(find("language", "Nagamese"));
   assert.equal(model.rows.filter((r) => r.type === "culturalDomain").length, 8);
+
+  const names = (type) => model.rows.filter((r) => r.type === type).map((r) => r.name);
+  assert.deepEqual(names("keyword"), ["harvest"], "keywords are de-duplicated ignoring case");
+  assert.deepEqual(names("contentWarning"), ["Sacred object", "Deceased person", "Ritual context", "Other", "Gender restricted"]);
+  assert.equal(names("rejectionReason").length, 6);
+  assert.equal(names("enquiryType").length, 5);
+  assert.equal(find("clan", "Ang").parent, find("tribe", "Konyak")._id);
+  assert.ok(find("tribe", "Sümi"), "a tribe known only through a clan is added");
 });
 
 test("running the seed again adds nothing", async () => {

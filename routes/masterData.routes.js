@@ -8,8 +8,10 @@ import { PERMISSIONS } from "../constants/permissions.js";
 import { MASTER_TYPES } from "../models/MasterData.js";
 
 const types = Object.keys(MASTER_TYPES);
-const name = body("name").isString().trim().isLength({ min: 1, max: 120 }).withMessage("Name must be 1–120 characters");
+// A factory: validator chains are mutable, so routes must not share one.
+const name = () => body("name").isString().trim().isLength({ min: 1, max: 120 }).withMessage("Name must be 1–120 characters");
 const id = param("id").isMongoId().withMessage("Invalid id");
+const active = body("active").optional().isBoolean({ strict: true }).withMessage("Active must be true or false");
 
 // Master data is application configuration, so it shares the settings permissions.
 const router = Router();
@@ -20,9 +22,13 @@ router.get("/", requirePermission(PERMISSIONS.SETTINGS_VIEW),
   validateRequest, controller.list);
 router.post("/", requirePermission(PERMISSIONS.SETTINGS_MANAGE),
   body("type").isIn(types).withMessage("Unknown master type"),
-  name,
+  name(),
   body("parent").optional({ values: "null" }).isMongoId().withMessage("Invalid parent"),
+  active,
   validateRequest, controller.create);
-router.patch("/:id", requirePermission(PERMISSIONS.SETTINGS_MANAGE), id, name, validateRequest, controller.rename);
+router.patch("/:id", requirePermission(PERMISSIONS.SETTINGS_MANAGE), id,
+  name().optional(), active,
+  body().custom((data) => data?.name !== undefined || data?.active !== undefined).withMessage("Nothing to update"),
+  validateRequest, controller.update);
 router.delete("/:id", requirePermission(PERMISSIONS.SETTINGS_MANAGE), id, validateRequest, controller.remove);
 export default router;

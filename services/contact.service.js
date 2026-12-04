@@ -19,8 +19,8 @@ export function createContactService({
       Promise.resolve().then(recipient).then(to => to && notify({
         to,
         replyTo: fields.email,
-        subject: `Website enquiry: ${fields.subject}`,
-        text: `From: ${fields.name} <${fields.email}>\nReference: ${message._id}\n\n${fields.message}`,
+        subject: `Website enquiry${fields.enquiryType ? ` (${fields.enquiryType})` : ""}: ${fields.subject}`,
+        text: `From: ${fields.name} <${fields.email}>\n${fields.enquiryType ? `Type: ${fields.enquiryType}\n` : ""}Reference: ${message._id}\n\n${fields.message}`,
       })).catch(error => console.error("Contact notification failed:", error.message));
     },
   };

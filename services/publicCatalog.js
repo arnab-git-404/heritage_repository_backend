@@ -5,6 +5,7 @@ const metadataFields = [
   "country",
   "stateRegion",
   "tribe",
+  "clan",
   "village",
   "culturalDomain",
   "keywords",

@@ -19,7 +19,7 @@ function getChangeType(value) {
 function getChangedFields(oldData, newData, requestBody) {
   const changes = [];
   const fieldsToCheck = [
-    'country', 'stateRegion', 'tribe', 'village', 'culturalDomain',
+    'country', 'stateRegion', 'tribe', 'clan', 'village', 'culturalDomain',
     'title', 'description', 'keywords', 'language', 'dateOfRecording',
     'culturalSignificance', 'contentFileType', 'accessTier',
     'contentWarnings', 'warningOtherText', 'backgroundInfo'
@@ -167,7 +167,7 @@ export async function createAmendment(input) {
   const proposedChanges = structuredClone(currentSnapshot);
 
   const {
-    country, stateRegion, tribe, village, culturalDomain, title,
+    country, stateRegion, tribe, clan, village, culturalDomain, title,
     description, keywords, language, dateOfRecording, culturalSignificance,
     contentFileType,
     consentFileType, consentType, consentNames, consentDate,
@@ -180,6 +180,7 @@ export async function createAmendment(input) {
   if (country !== undefined) proposedChanges.country = country;
   if (stateRegion !== undefined) proposedChanges.stateRegion = stateRegion;
   if (tribe !== undefined) proposedChanges.tribe = tribe;
+  if (clan !== undefined) proposedChanges.clan = clan;
   if (village !== undefined) proposedChanges.village = village;
   if (culturalDomain !== undefined) {
     if (culturalDomain !== currentSnapshot.culturalDomain) await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
@@ -190,7 +191,7 @@ export async function createAmendment(input) {
 
   if (keywords !== undefined) {
     proposedChanges.keywords = typeof keywords === 'string'
-      ? keywords.split(',').map(k => k.trim())
+      ? keywords.split(',').map(k => k.trim()).filter(Boolean)
       : keywords;
   }
 
@@ -201,9 +202,11 @@ export async function createAmendment(input) {
   if (accessTier !== undefined) proposedChanges.accessTier = accessTier;
 
   if (contentWarnings !== undefined) {
-    proposedChanges.contentWarnings = typeof contentWarnings === 'string'
+    const warnings = typeof contentWarnings === 'string'
       ? parseJsonField(contentWarnings, "contentWarnings")
       : contentWarnings;
+    await masterData.assertAllKnown('contentWarning', warnings, 'content warning', currentSnapshot.contentWarnings || []);
+    proposedChanges.contentWarnings = warnings;
   }
 
   if (warningOtherText !== undefined) proposedChanges.warningOtherText = warningOtherText;

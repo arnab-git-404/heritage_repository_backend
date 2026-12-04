@@ -12,13 +12,14 @@ const doc = (row) => ({
   ...row,
   toObject: () => ({ ...row }),
   async save() {
-    const next = { ...row, name: this.name };
+    const next = { ...row, name: this.name, active: this.active };
     if (clash(next)) throw Object.assign(new Error("dup"), { code: 11000 });
     Object.assign(rows.find((r) => r._id === row._id), next);
     return doc(next);
   },
 });
-const matches = (filter) => (r) => Object.entries(filter).every(([key, value]) => same(r[key], value));
+const matches = (filter) => (r) => Object.entries(filter).every(([key, value]) =>
+  value && typeof value === "object" && "$ne" in value ? r[key] !== value.$ne : same(r[key], value));
 const model = {
   exists: async (filter) => rows.some(matches(filter)),
   find: (filter) => ({ collation: () => ({ sort: () => ({ lean: async () => rows.filter(matches(filter)) }) }) }),
@@ -70,8 +71,8 @@ test("names are unique per type and parent, ignoring case", async () => {
   await service.create({ type: "language", name: "Santal" });
 
   const bhil = await service.create({ type: "tribe", name: "Bhil" });
-  await assert.rejects(service.rename(bhil._id, "SANTAL"), status(409));
-  assert.equal((await service.rename(bhil._id, "Bhili")).name, "Bhili");
+  await assert.rejects(service.update(bhil._id, { name: "SANTAL" }), status(409));
+  assert.equal((await service.update(bhil._id, { name: "Bhili" })).name, "Bhili");
 });
 
 test("an entry with children cannot be deleted until they are", async () => {
@@ -82,4 +83,19 @@ test("an entry with children cannot be deleted until they are", async () => {
   await service.remove(odisha._id);
   await service.remove(india._id);
   await assert.rejects(service.remove(india._id), status(404));
+});
+
+test("inactive entries stay listed for admins but are hidden from public lists", async () => {
+  const ao = await service.create({ type: "tribe", name: "Ao" });
+  await service.create({ type: "tribe", name: "Konyak", active: false });
+  rows.push({ _id: "legacy", type: "tribe", name: "Lotha", parent: null }); // saved before `active` existed
+
+  const admin = await service.list({ type: "tribe" });
+  assert.deepEqual(admin.map((r) => [r.name, r.active]), [["Ao", true], ["Konyak", false], ["Lotha", true]]);
+  assert.deepEqual((await service.list({ type: "tribe", activeOnly: true })).map((r) => r.name), ["Ao", "Lotha"]);
+
+  const updated = await service.update(ao._id, { active: false });
+  assert.equal(updated.active, false);
+  assert.equal(updated.name, "Ao", "changing status keeps the name");
+  assert.deepEqual((await service.list({ type: "tribe", activeOnly: true })).map((r) => r.name), ["Lotha"]);
 });

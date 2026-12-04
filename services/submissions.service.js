@@ -19,7 +19,7 @@ export async function createSubmission(input) {
 
   // ✅ FIXED: Complete destructuring with all fields
   const {
-    country, stateRegion, tribe, village, culturalDomain, title,
+    country, stateRegion, tribe, clan, village, culturalDomain, title,
     description, keywords, language, dateOfRecording, culturalSignificance,
     contentFileType,
     consentFileType, consentType, consentNames, consentDate,
@@ -40,6 +40,8 @@ export async function createSubmission(input) {
 
   // Checked before any upload, so a bad value never leaves orphaned files.
   await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
+  const warnings = typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings || [];
+  await masterData.assertAllKnown('contentWarning', warnings, 'content warning');
 
   if (!accessTier || !ethicsAgreed || ethicsAgreed !== 'true') {
     throw new ServiceError(400, { errors: [{ msg: 'Ethics agreement is required' }] });
@@ -151,11 +153,12 @@ export async function createSubmission(input) {
     country,
     stateRegion,
     tribe,
+    clan,
     village,
     culturalDomain,
     title,
     description,
-    keywords: typeof keywords === 'string' ? keywords.split(',').map(k => k.trim()) : keywords,
+    keywords: typeof keywords === 'string' ? keywords.split(',').map(k => k.trim()).filter(Boolean) : keywords,
     language: language || 'Unknown',
     dateOfRecording: dateOfRecording || null,
     culturalSignificance,
@@ -174,7 +177,7 @@ export async function createSubmission(input) {
       digitalSignature
     },
     accessTier,
-    contentWarnings: typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings || [],
+    contentWarnings: warnings,
     warningOtherText,
     translationFileUrl,
     translationCloudinaryId,
@@ -295,7 +298,7 @@ export async function updateSubmission(input) {
   const changes = [];
 
   const {
-    country, stateRegion, tribe, village, culturalDomain, title,
+    country, stateRegion, tribe, clan, village, culturalDomain, title,
     description, keywords, language, dateOfRecording, culturalSignificance,
     contentFileType,
     consentFileType, consentType, consentNames, consentDate,
@@ -340,6 +343,7 @@ export async function updateSubmission(input) {
   if (country) existingSubmission.country = country;
   if (stateRegion) existingSubmission.stateRegion = stateRegion;
   if (tribe) existingSubmission.tribe = tribe;
+  if (clan !== undefined) existingSubmission.clan = clan;
   if (village) existingSubmission.village = village;
   if (culturalDomain) {
     if (culturalDomain !== existingSubmission.culturalDomain) await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
@@ -347,13 +351,17 @@ export async function updateSubmission(input) {
   }
   if (title) existingSubmission.title = title;
   if (description) existingSubmission.description = description;
-  if (keywords) existingSubmission.keywords = typeof keywords === 'string' ? keywords.split(',').map(k => k.trim()) : keywords;
+  if (keywords) existingSubmission.keywords = typeof keywords === 'string' ? keywords.split(',').map(k => k.trim()).filter(Boolean) : keywords;
   if (language) existingSubmission.language = language;
   if (dateOfRecording) existingSubmission.dateOfRecording = dateOfRecording;
   if (culturalSignificance) existingSubmission.culturalSignificance = culturalSignificance;
   if (contentFileType) existingSubmission.contentFileType = contentFileType;
   if (accessTier) existingSubmission.accessTier = accessTier;
-  if (contentWarnings) existingSubmission.contentWarnings = typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings;
+  if (contentWarnings) {
+    const warnings = typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings;
+    await masterData.assertAllKnown('contentWarning', warnings, 'content warning', existingSubmission.contentWarnings || []);
+    existingSubmission.contentWarnings = warnings;
+  }
   if (warningOtherText) existingSubmission.warningOtherText = warningOtherText;
   if (backgroundInfo) existingSubmission.backgroundInfo = backgroundInfo;
 

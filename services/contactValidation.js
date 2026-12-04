@@ -21,6 +21,11 @@ export function validateContact(body) {
     }
     fields[field] = value;
   }
+  // Optional; whether it is a known type is checked against the master list by the controller.
+  const enquiryType = typeof body?.enquiryType === "string" ? body.enquiryType.trim() : "";
+  if (enquiryType.length > 120 || /[\r\n\0]/.test(enquiryType))
+    errors.push({ field: "enquiryType", msg: "Choose a type of enquiry from the list." });
+  fields.enquiryType = enquiryType;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email))
     errors.push({ field: "email", msg: "Enter a valid email address." });
   return { fields, errors };
