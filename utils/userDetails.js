@@ -8,6 +8,10 @@ export const DETAIL_FIELDS = [
   "state",
   "tribe",
   "village",
+  "countryId",
+  "stateRegionId",
+  "tribeId",
+  "villageId",
   "bio",
   "avatar",
 ];

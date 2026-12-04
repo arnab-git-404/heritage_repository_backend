@@ -4,6 +4,7 @@ import Submission from "../models/Submission.js";
 import ApprovedContent from "../models/ApprovedContent.js";
 import AmendmentRequest from "../models/AmendmentRequest.js";
 import ContactMessage from "../models/ContactMessage.js";
+import UserDetails from "../models/UserDetails.js";
 import { MASTER_REFS } from "../models/shared/content.js";
 import ServiceError from "../utils/ServiceError.js";
 import { parseJsonField } from "../utils/sanitize.js";
@@ -18,6 +19,14 @@ const ALL_REFS = [...MASTER_REFS.single, ...MASTER_REFS.multi];
 const OPTIONAL = new Set(["villageId", "clanId", "languageId"]);
 const typeOfIdField =Object.fromEntries(ALL_REFS.map(([, id, type]) => [id, type]));
 const idFieldOfType = Object.fromEntries(MASTER_REFS.single.map(([, id, type]) => [type, id]));
+const contentNameOf = Object.fromEntries(MASTER_REFS.single.map(([name, id]) => [id, name]));
+
+// A user's profile location on UserDetails: [stored name field, id field, master type]. All optional.
+export const PROFILE_REFS = [
+  ["country", "countryId", "country"], ["state", "stateRegionId", "state"],
+  ["tribe", "tribeId", "tribe"], ["village", "villageId", "village"],
+];
+const PROFILE_IDS = new Set(PROFILE_REFS.map(([, id]) => id));
 
 const invalid = (type, list = false) =>
   new ServiceError(400, { errors: [{ msg: `Choose ${list ? "each" : "a"} ${LABEL[type]} from the list` }] });
@@ -39,14 +48,14 @@ export function stripMasterFields(data) {
  * value already saved on `previous`, and a state, village or clan must sit under the chosen parent.
  * Only fields whose id key is present are returned; "" or null clears an optional field.
  */
-export async function resolveMasterRefs(data, previous = {}, { model = MasterData } = {}) {
+export async function resolveMasterRefs(data, previous = {}, { model = MasterData, optional = OPTIONAL } = {}) {
   const out = {};
   const ids = new Set();
 
   for (const [name, idField, type] of MASTER_REFS.single) {
     if (data[idField] === undefined) continue;
     const id = data[idField] === "" || data[idField] === null ? null : String(data[idField]);
-    if (id ? !mongoose.isValidObjectId(id) : !OPTIONAL.has(idField)) throw invalid(type);
+    if (id ? !mongoose.isValidObjectId(id) : !optional.has(idField)) throw invalid(type);
     out[idField] = id;
     out[name] = id ? undefined : "";
     if (id) ids.add(id);
@@ -91,6 +100,17 @@ export async function resolveMasterRefs(data, previous = {}, { model = MasterDat
   return out;
 }
 
+/** Resolves profile location ids into UserDetails fields (ids plus names); any of them may be cleared. */
+export async function resolveProfileRefs(data, previous = {}, { model = MasterData } = {}) {
+  const sent = Object.fromEntries(PROFILE_REFS.filter(([, id]) => data[id] !== undefined).map(([, id]) => [id, data[id]]));
+  const refs = await resolveMasterRefs(sent, previous, { model, optional: PROFILE_IDS });
+  const out = {};
+  for (const [name, id] of PROFILE_REFS) {
+    if (id in refs) Object.assign(out, { [id]: refs[id], [name]: refs[contentNameOf[id]] });
+  }
+  return out;
+}
+
 /** The name of an active enquiry type, for the website contact form; a 400 error otherwise. */
 export async function enquiryTypeName(id, { model = MasterData } = {}) {
   const entry = mongoose.isValidObjectId(id) ? await model.findById(id).lean() : null;
@@ -116,8 +136,8 @@ export async function refreshMasterNames(document, { model = MasterData } = {}) 
   return document;
 }
 
-/** Whether any submission, published item, amendment or contact message links to this entry. */
-export async function isMasterInUse(entryId, models = { Submission, ApprovedContent, AmendmentRequest, ContactMessage }) {
+/** Whether any submission, published item, amendment, contact message or user profile links to this entry. */
+export async function isMasterInUse(entryId, models = { Submission, ApprovedContent, AmendmentRequest, ContactMessage, UserDetails }) {
   const id = new mongoose.Types.ObjectId(String(entryId));
   const linksTo = (prefix = "") => ({ $or: ALL_REFS.map(([, idField]) => ({ [prefix + idField]: id })) });
   const checks = [
@@ -125,6 +145,7 @@ export async function isMasterInUse(entryId, models = { Submission, ApprovedCont
     models.ApprovedContent.exists(linksTo()),
     models.AmendmentRequest.exists({ $or: [linksTo("proposedChanges.").$or, linksTo("currentApprovedSnapshot.").$or].flat() }),
     models.ContactMessage.exists({ enquiryTypeId: id }),
+    models.UserDetails.exists({ $or: PROFILE_REFS.map(([, idField]) => ({ [idField]: id })) }),
   ];
   return (await Promise.all(checks)).some(Boolean);
 }
@@ -146,15 +167,18 @@ const renamedList = (namesPath, idsPath, id, name) => ({
 
 /**
  * Copies a master entry's new name onto every record linked to it: submissions, published items,
- * pending amendments and contact messages. Saved revisions keep the name they were recorded with.
+ * pending amendments, contact messages and user profiles. Saved revisions keep the name they were recorded with.
  */
-export async function propagateMasterRename(entry, models = { Submission, ApprovedContent, AmendmentRequest, ContactMessage }) {
+export async function propagateMasterRename(entry, models = { Submission, ApprovedContent, AmendmentRequest, ContactMessage, UserDetails }) {
   const id = new mongoose.Types.ObjectId(String(entry._id));
   const { name, type } = entry;
   const writes = [];
 
   if (type === "enquiryType") {
     writes.push(models.ContactMessage.updateMany({ enquiryTypeId: id }, { $set: { enquiryType: name } }));
+  }
+  for (const [nameField, idField, refType] of PROFILE_REFS) {
+    if (refType === type) writes.push(models.UserDetails.updateMany({ [idField]: id }, { $set: { [nameField]: name } }));
   }
   const targets = [
     [models.Submission, "", {}],

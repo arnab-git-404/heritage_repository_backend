@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import mongoose from "mongoose";
 import {
-  enquiryTypeName, propagateMasterRename, refreshMasterNames, resolveMasterRefs, stripMasterFields,
+  enquiryTypeName, propagateMasterRename, refreshMasterNames, resolveMasterRefs, resolveProfileRefs, stripMasterFields,
 } from "../services/masterRefs.js";
 import { contentHash } from "../models/shared/content.js";
 
@@ -96,17 +96,18 @@ test("a rename is written to submissions, publications, pending amendments and m
   const fake = (label) => ({ updateMany: async (filter, update) => calls.push({ label, filter, update }) });
   const models = {
     Submission: fake("Submission"), ApprovedContent: fake("ApprovedContent"),
-    AmendmentRequest: fake("AmendmentRequest"), ContactMessage: fake("ContactMessage"),
+    AmendmentRequest: fake("AmendmentRequest"), ContactMessage: fake("ContactMessage"), UserDetails: fake("UserDetails"),
   };
 
   await propagateMasterRename({ _id: india._id, type: "country", name: "Bharat" }, models);
   assert.deepEqual(calls.map((c) => [c.label, Object.keys(c.update.$set)[0]]), [
+    ["UserDetails", "country"],
     ["Submission", "country"],
     ["ApprovedContent", "country"],
     ["AmendmentRequest", "proposedChanges.country"],
     ["AmendmentRequest", "currentApprovedSnapshot.country"],
   ]);
-  assert.equal(calls[2].filter.status, "pending", "reviewed amendments keep their history");
+  assert.equal(calls[3].filter.status, "pending", "reviewed amendments keep their history");
 
   calls.length = 0;
   await propagateMasterRename({ _id: harvest._id, type: "keyword", name: "Harvest" }, models);
@@ -116,6 +117,22 @@ test("a rename is written to submissions, publications, pending amendments and m
   calls.length = 0;
   await propagateMasterRename({ _id: takedown._id, type: "enquiryType", name: "Removal request" }, models);
   assert.deepEqual(calls.map((c) => c.label), ["ContactMessage"]);
+});
+
+test("profile location resolves to UserDetails fields, and every part can be cleared", async () => {
+  const refs = await resolveProfileRefs(
+    { countryId: india._id, stateRegionId: nagaland._id, tribeId: konyak._id, villageId: "", country: "Fake", bio: "x" },
+    {}, { model },
+  );
+  assert.deepEqual(refs, {
+    countryId: india._id, country: "India", stateRegionId: nagaland._id, state: "Nagaland",
+    tribeId: konyak._id, tribe: "Konyak", villageId: null, village: "",
+  });
+  const cleared = await resolveProfileRefs({ countryId: "", stateRegionId: "", tribeId: null }, {}, { model });
+  assert.deepEqual([cleared.country, cleared.state, cleared.tribe], ["", "", ""]);
+  assert.deepEqual(await resolveProfileRefs({ bio: "only bio" }, {}, { model }), {});
+  await rejects400(resolveProfileRefs({ countryId: india._id, stateRegionId: kerala._id }, {}, { model }));
+  await rejects400(resolveProfileRefs({ tribeId: ritual._id }, {}, { model }));
 });
 
 test("an enquiry type must be an active enquiryType entry", async () => {

@@ -39,10 +39,10 @@ router.delete('/me', requireAuth, controller.deleteProfile);
 
 router.patch('/profile', requireAuth, [
   body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
-  body('country').optional().trim(),
-  body('state').optional().trim(),
-  body('tribe').optional().trim(),
-  body('village').optional().trim(),
+  body(['countryId', 'stateRegionId', 'tribeId', 'villageId'])
+    .optional({ values: 'null' })
+    .custom((value) => value === '' || /^[a-f\d]{24}$/i.test(value))
+    .withMessage('Choose a location from the list'),
   body('bio').optional().trim(),
 ], validateRequest, controller.updateProfile);
 

@@ -12,6 +12,7 @@ import cloudinary from "../config/cloudinary.js";
 import streamifier from 'streamifier';
 import { dbConnect } from '../utils/db.js';
 import ServiceError from "../utils/ServiceError.js";
+import { resolveProfileRefs } from "./masterRefs.js";
 
 async function uploadAvatarToCloudinary(buffer, folder = 'avatars') {
   return new Promise((resolve, reject) => {
@@ -232,19 +233,17 @@ export async function deleteProfile(input) {
 }
 
 export async function updateProfile(input) {
-  const { name, country, state, tribe, village, bio } = input.data;
+  const { name, bio } = input.data;
 
   const userFields = {};
   if (name !== undefined) userFields.name = name;
 
-  const detailsFields = {};
-  if (country !== undefined) detailsFields.country = country;
-  if (state !== undefined) detailsFields.state = state;
-  if (tribe !== undefined) detailsFields.tribe = tribe;
-  if (village !== undefined) detailsFields.village = village;
-  if (bio !== undefined) detailsFields.bio = bio;
-
   await dbConnect();
+
+  // Location comes only as master ids; the names are looked up, never taken from the client.
+  const currentDetails = (await UserDetails.findOne({ user: input.userId }).lean()) || {};
+  const detailsFields = await resolveProfileRefs(input.data, currentDetails);
+  if (bio !== undefined) detailsFields.bio = bio;
 
   let updatedUser = input.userId;
   if (Object.keys(userFields).length > 0) {

@@ -29,6 +29,11 @@ const userDetailsSchema = new mongoose.Schema({
     trim: true,
     maxlength: [100, 'Village/Town name cannot be more than 100 characters']
   },
+  // Master data links; the name fields above are display copies kept in sync on rename.
+  countryId: { type: mongoose.Schema.Types.ObjectId, ref: 'MasterData', default: null },
+  stateRegionId: { type: mongoose.Schema.Types.ObjectId, ref: 'MasterData', default: null },
+  tribeId: { type: mongoose.Schema.Types.ObjectId, ref: 'MasterData', default: null },
+  villageId: { type: mongoose.Schema.Types.ObjectId, ref: 'MasterData', default: null },
   bio: {
     type: String,
     trim: true,
