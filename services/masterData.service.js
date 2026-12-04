@@ -1,6 +1,7 @@
 import MasterData, { MASTER_TYPES, NAME_COLLATION } from "../models/MasterData.js";
 import { dbConnect } from "../utils/db.js";
 import ServiceError from "../utils/ServiceError.js";
+import { isMasterInUse, propagateMasterRename } from "./masterRefs.js";
 
 const fail = (status, msg) => new ServiceError(status, { errors: [{ msg }] });
 
@@ -8,7 +9,13 @@ const fail = (status, msg) => new ServiceError(status, { errors: [{ msg }] });
 const ACTIVE = { $ne: false };
 const withStatus = (item) => ({ ...item, active: item.active !== false });
 
-export function createMasterDataService({ model = MasterData, connect = dbConnect } = {}) {
+/** `onRename` copies a corrected name onto every record linked to the entry. */
+export function createMasterDataService({
+  model = MasterData,
+  connect = dbConnect,
+  onRename = propagateMasterRename,
+  inUse = isMasterInUse,
+} = {}) {
   async function checkParent(type, parent) {
     const parentType = MASTER_TYPES[type].parent;
     if (!parentType) {
@@ -26,23 +33,6 @@ export function createMasterDataService({ model = MasterData, connect = dbConnec
   };
 
   return {
-    /** Rejects a value that is not an active entry of this master list (case-insensitive). */
-    async assertKnown(type, name, label) {
-      await connect();
-      const value = typeof name === "string" ? name.trim() : "";
-      if (!value || !(await model.exists({ type, name: value, active: ACTIVE }).collation(NAME_COLLATION))) {
-        throw fail(400, `Choose a ${label} from the list`);
-      }
-    },
-
-    /** assertKnown for each name; names in `previous` (already saved on the record) are always allowed. */
-    async assertAllKnown(type, names, label, previous = []) {
-      if (!Array.isArray(names)) throw fail(400, `Invalid ${label} list`);
-      for (const name of new Set(names)) {
-        if (!previous.includes(name)) await this.assertKnown(type, name, label);
-      }
-    },
-
     /** `activeOnly` is for contributor forms, filters and the website; admin pages see every entry. */
     async list({ type, parent, activeOnly = false }) {
       await connect();
@@ -77,19 +67,24 @@ export function createMasterDataService({ model = MasterData, connect = dbConnec
       await connect();
       const entry = await model.findById(id);
       if (!entry) throw fail(404, "Entry not found");
+      const renamed = name !== undefined && name !== entry.name;
       if (name !== undefined) entry.name = name;
       if (active !== undefined) entry.active = active;
+      let saved;
       try {
-        return withStatus((await entry.save()).toObject());
+        saved = await entry.save();
       } catch (error) {
         throw duplicate(error);
       }
+      if (renamed) await onRename(saved);
+      return withStatus(saved.toObject());
     },
 
     async remove(id) {
       await connect();
-      // Submissions store names, not ids, so deleting an entry never breaks existing records.
       if (await model.exists({ parent: id })) throw fail(409, "Delete the entries listed under it first");
+      // Records link to entries by id; one in use is deactivated instead, so no link is left dangling.
+      if (await inUse(id)) throw fail(409, "This entry is used by existing records. Deactivate it instead.");
       if (!(await model.findByIdAndDelete(id))) throw fail(404, "Entry not found");
       return { deleted: id };
     },

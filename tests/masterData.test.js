@@ -41,10 +41,19 @@ const model = {
     return index === -1 ? null : rows.splice(index, 1)[0];
   },
 };
-const service = createMasterDataService({ model, connect: async () => {} });
+let renamed;
+let linked;
+const service = createMasterDataService({
+  model,
+  connect: async () => {},
+  onRename: async (entry) => { renamed.push(entry.name); },
+  inUse: async (id) => linked.has(String(id)),
+});
 const status = (statusCode) => (error) => error.statusCode === statusCode;
 
 beforeEach(() => {
+  renamed = [];
+  linked = new Set();
   rows = [];
   nextId = 1;
 });
@@ -98,4 +107,20 @@ test("inactive entries stay listed for admins but are hidden from public lists",
   assert.equal(updated.active, false);
   assert.equal(updated.name, "Ao", "changing status keeps the name");
   assert.deepEqual((await service.list({ type: "tribe", activeOnly: true })).map((r) => r.name), ["Lotha"]);
+});
+
+test("a rename is pushed to linked records; a status change or same name is not", async () => {
+  const entry = await service.create({ type: "tribe", name: "Santhal" });
+  await service.update(entry._id, { name: "Santal" });
+  await service.update(entry._id, { active: false });
+  await service.update(entry._id, { name: "Santal" });
+  assert.deepEqual(renamed, ["Santal"]);
+});
+
+test("an entry used by records cannot be deleted, only deactivated", async () => {
+  const entry = await service.create({ type: "culturalDomain", name: "Ritual" });
+  linked.add(entry._id);
+  await assert.rejects(service.remove(entry._id), status(409));
+  linked.clear();
+  await service.remove(entry._id);
 });

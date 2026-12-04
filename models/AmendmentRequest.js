@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { masterIdPaths } from "./shared/content.js";
 
 const amendmentRequestSchema = new mongoose.Schema(
   {
@@ -69,6 +70,7 @@ const amendmentRequestSchema = new mongoose.Schema(
 
     // PROPOSED CHANGES (New data user wants to apply)
     proposedChanges: {
+      ...masterIdPaths(),
       ethicsAgreed: Boolean,
       country: String,
       stateRegion: String,
@@ -112,6 +114,7 @@ const amendmentRequestSchema = new mongoose.Schema(
 
     // SNAPSHOT of current approved version (for rollback)
     currentApprovedSnapshot: {
+      ...masterIdPaths(),
       ethicsAgreed: Boolean,
       country: String,
       stateRegion: String,

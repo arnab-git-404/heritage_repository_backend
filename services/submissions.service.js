@@ -10,38 +10,36 @@ import { attachUserDetails } from '../utils/userDetails.js';
 import { uploadContentFile as uploadToCloudinary } from "./storage.service.js";
 import { parseJsonField } from "../utils/sanitize.js";
 import ServiceError from "../utils/ServiceError.js";
-import masterData from "./masterData.service.js";
+import { resolveMasterRefs, stripMasterFields } from "./masterRefs.js";
 
 export async function createSubmission(input) {
   console.log('📝 New submission request from user:', input.userId);
   console.log('Files received:', Object.keys(input.files || {}));
   console.log('Body received:', Object.keys(input.data));
 
-  // ✅ FIXED: Complete destructuring with all fields
+  // Master-list fields arrive as ids; names come only from the resolved entries.
+  // Resolved before any upload, so a bad value never leaves orphaned files.
+  await dbConnect();
+  const refs = await resolveMasterRefs(input.data);
   const {
     country, stateRegion, tribe, clan, village, culturalDomain, title,
-    description, keywords, language, dateOfRecording, culturalSignificance,
+    description, keywords = [], language, dateOfRecording, culturalSignificance,
     contentFileType,
     consentFileType, consentType, consentNames, consentDate,
     permissionType, consentDuration, digitalSignature,
-    accessTier, contentWarnings, warningOtherText,
+    accessTier, contentWarnings = [], warningOtherText,
     backgroundInfo,
     ethicsAgreed
-  } = input.data;
+  } = { ...stripMasterFields(input.data), ...refs };
 
   // Validate required fields
   if (!country || !stateRegion || !tribe || !culturalDomain || !title) {
     throw new ServiceError(400, { errors: [{ msg: 'Missing required category fields' }] });
   }
 
-  if (!description || !keywords) {
+  if (!description || keywords.length === 0) {
     throw new ServiceError(400, { errors: [{ msg: 'Missing required description fields' }] });
   }
-
-  // Checked before any upload, so a bad value never leaves orphaned files.
-  await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
-  const warnings = typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings || [];
-  await masterData.assertAllKnown('contentWarning', warnings, 'content warning');
 
   if (!accessTier || !ethicsAgreed || ethicsAgreed !== 'true') {
     throw new ServiceError(400, { errors: [{ msg: 'Ethics agreement is required' }] });
@@ -150,6 +148,7 @@ export async function createSubmission(input) {
   console.log('💾 Saving submission to database...');
   const submission = new Submission({
     userId: input.userId,
+    ...refs,
     country,
     stateRegion,
     tribe,
@@ -158,7 +157,7 @@ export async function createSubmission(input) {
     culturalDomain,
     title,
     description,
-    keywords: typeof keywords === 'string' ? keywords.split(',').map(k => k.trim()).filter(Boolean) : keywords,
+    keywords,
     language: language || 'Unknown',
     dateOfRecording: dateOfRecording || null,
     culturalSignificance,
@@ -177,7 +176,7 @@ export async function createSubmission(input) {
       digitalSignature
     },
     accessTier,
-    contentWarnings: warnings,
+    contentWarnings,
     warningOtherText,
     translationFileUrl,
     translationCloudinaryId,
@@ -298,12 +297,12 @@ export async function updateSubmission(input) {
   const changes = [];
 
   const {
-    country, stateRegion, tribe, clan, village, culturalDomain, title,
-    description, keywords, language, dateOfRecording, culturalSignificance,
+    title,
+    description, dateOfRecording, culturalSignificance,
     contentFileType,
     consentFileType, consentType, consentNames, consentDate,
     permissionType, consentDuration, digitalSignature,
-    accessTier, contentWarnings, warningOtherText,
+    accessTier, warningOtherText,
     backgroundInfo,
     changesSummary // User can provide summary of changes
   } = input.data;
@@ -339,29 +338,14 @@ export async function updateSubmission(input) {
     changes.push('Consent file replaced');
   }
 
-  // Update fields
-  if (country) existingSubmission.country = country;
-  if (stateRegion) existingSubmission.stateRegion = stateRegion;
-  if (tribe) existingSubmission.tribe = tribe;
-  if (clan !== undefined) existingSubmission.clan = clan;
-  if (village) existingSubmission.village = village;
-  if (culturalDomain) {
-    if (culturalDomain !== existingSubmission.culturalDomain) await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
-    existingSubmission.culturalDomain = culturalDomain;
-  }
+  // Update fields. Master-list fields change only through ids sent for them.
+  Object.assign(existingSubmission, await resolveMasterRefs(input.data, existingSubmission));
   if (title) existingSubmission.title = title;
   if (description) existingSubmission.description = description;
-  if (keywords) existingSubmission.keywords = typeof keywords === 'string' ? keywords.split(',').map(k => k.trim()).filter(Boolean) : keywords;
-  if (language) existingSubmission.language = language;
   if (dateOfRecording) existingSubmission.dateOfRecording = dateOfRecording;
   if (culturalSignificance) existingSubmission.culturalSignificance = culturalSignificance;
   if (contentFileType) existingSubmission.contentFileType = contentFileType;
   if (accessTier) existingSubmission.accessTier = accessTier;
-  if (contentWarnings) {
-    const warnings = typeof contentWarnings === 'string' ? parseJsonField(contentWarnings, "contentWarnings") : contentWarnings;
-    await masterData.assertAllKnown('contentWarning', warnings, 'content warning', existingSubmission.contentWarnings || []);
-    existingSubmission.contentWarnings = warnings;
-  }
   if (warningOtherText) existingSubmission.warningOtherText = warningOtherText;
   if (backgroundInfo) existingSubmission.backgroundInfo = backgroundInfo;
 

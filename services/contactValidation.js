@@ -21,11 +21,12 @@ export function validateContact(body) {
     }
     fields[field] = value;
   }
-  // Optional; whether it is a known type is checked against the master list by the controller.
-  const enquiryType = typeof body?.enquiryType === "string" ? body.enquiryType.trim() : "";
-  if (enquiryType.length > 120 || /[\r\n\0]/.test(enquiryType))
-    errors.push({ field: "enquiryType", msg: "Choose a type of enquiry from the list." });
-  fields.enquiryType = enquiryType;
+  // Optional master id; the controller resolves it to an active enquiry type and its name.
+  const enquiryTypeId = typeof body?.enquiryTypeId === "string" ? body.enquiryTypeId.trim() : "";
+  if (enquiryTypeId && !/^[a-f\d]{24}$/i.test(enquiryTypeId))
+    errors.push({ field: "enquiryTypeId", msg: "Choose a type of enquiry from the list." });
+  fields.enquiryTypeId = enquiryTypeId || null;
+  fields.enquiryType = "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email))
     errors.push({ field: "email", msg: "Enter a valid email address." });
   return { fields, errors };

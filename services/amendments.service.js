@@ -7,7 +7,7 @@ import { dbConnect } from '../utils/db.js';
 import { uploadContentFile as uploadToCloudinary } from "./storage.service.js";
 import { parseJsonField } from "../utils/sanitize.js";
 import ServiceError from "../utils/ServiceError.js";
-import masterData from "./masterData.service.js";
+import { resolveMasterRefs } from "./masterRefs.js";
 
 function getChangeType(value) {
   if (Array.isArray(value)) return 'array';
@@ -167,47 +167,23 @@ export async function createAmendment(input) {
   const proposedChanges = structuredClone(currentSnapshot);
 
   const {
-    country, stateRegion, tribe, clan, village, culturalDomain, title,
-    description, keywords, language, dateOfRecording, culturalSignificance,
+    title,
+    description, dateOfRecording, culturalSignificance,
     contentFileType,
     consentFileType, consentType, consentNames, consentDate,
     permissionType, consentDuration, digitalSignature,
-    accessTier, contentWarnings, warningOtherText,
+    accessTier, warningOtherText,
     backgroundInfo
   } = input.data;
 
-  // Apply changes
-  if (country !== undefined) proposedChanges.country = country;
-  if (stateRegion !== undefined) proposedChanges.stateRegion = stateRegion;
-  if (tribe !== undefined) proposedChanges.tribe = tribe;
-  if (clan !== undefined) proposedChanges.clan = clan;
-  if (village !== undefined) proposedChanges.village = village;
-  if (culturalDomain !== undefined) {
-    if (culturalDomain !== currentSnapshot.culturalDomain) await masterData.assertKnown('culturalDomain', culturalDomain, 'cultural domain');
-    proposedChanges.culturalDomain = culturalDomain;
-  }
+  // Apply changes. Master-list fields change only through ids, checked against the current content.
+  Object.assign(proposedChanges, await resolveMasterRefs(input.data, currentSnapshot));
   if (title !== undefined) proposedChanges.title = title;
   if (description !== undefined) proposedChanges.description = description;
-
-  if (keywords !== undefined) {
-    proposedChanges.keywords = typeof keywords === 'string'
-      ? keywords.split(',').map(k => k.trim()).filter(Boolean)
-      : keywords;
-  }
-
-  if (language !== undefined) proposedChanges.language = language;
   if (dateOfRecording !== undefined) proposedChanges.dateOfRecording = dateOfRecording;
   if (culturalSignificance !== undefined) proposedChanges.culturalSignificance = culturalSignificance;
   if (contentFileType !== undefined) proposedChanges.contentFileType = contentFileType;
   if (accessTier !== undefined) proposedChanges.accessTier = accessTier;
-
-  if (contentWarnings !== undefined) {
-    const warnings = typeof contentWarnings === 'string'
-      ? parseJsonField(contentWarnings, "contentWarnings")
-      : contentWarnings;
-    await masterData.assertAllKnown('contentWarning', warnings, 'content warning', currentSnapshot.contentWarnings || []);
-    proposedChanges.contentWarnings = warnings;
-  }
 
   if (warningOtherText !== undefined) proposedChanges.warningOtherText = warningOtherText;
   if (backgroundInfo !== undefined) proposedChanges.backgroundInfo = backgroundInfo;

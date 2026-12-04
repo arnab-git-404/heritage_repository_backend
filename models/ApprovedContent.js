@@ -1,8 +1,10 @@
 
 
 import mongoose from 'mongoose';
+import { masterIdPaths } from './shared/content.js';
 
 const approvedContentSchema = new mongoose.Schema({
+  ...masterIdPaths(),
   revisionId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubmissionRevision' },
   ethicsAgreed: Boolean,
   // Reference to original submission

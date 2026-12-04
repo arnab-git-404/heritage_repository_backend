@@ -1,5 +1,6 @@
 
 import mongoose from 'mongoose';
+import { masterIdPaths } from './shared/content.js';
 
 const consentSchema = new mongoose.Schema({
   fileType: {
@@ -38,6 +39,8 @@ const consentSchema = new mongoose.Schema({
 });
 
 const submissionSchema = new mongoose.Schema({
+  // Links to the master entries chosen for country, state, tribe, domain, keywords, warnings, etc.
+  ...masterIdPaths(),
   revisionId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubmissionRevision' },
   revisionSequence: { type: Number, default: 0 },
   historyLock: {

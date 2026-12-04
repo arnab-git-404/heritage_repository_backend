@@ -1,11 +1,15 @@
 import { createContactService } from "../services/contact.service.js";
 import { validateContact } from "../services/contactValidation.js";
-import masterData from "../services/masterData.service.js";
+import { enquiryTypeName } from "../services/masterRefs.js";
+import { dbConnect } from "../utils/db.js";
 import ServiceError from "../utils/ServiceError.js";
 
-const knownEnquiryType = (name) => masterData.assertKnown("enquiryType", name, "type of enquiry");
+const resolveActiveEnquiryType = async (id) => {
+  await dbConnect();
+  return enquiryTypeName(id);
+};
 
-export function createContactController({ checkEnquiryType = knownEnquiryType, ...dependencies } = {}) {
+export function createContactController({ resolveEnquiryType = resolveActiveEnquiryType, ...dependencies } = {}) {
   const service = createContactService(dependencies);
   return async (req, res) => {
     if (typeof req.body?.website === "string" && req.body.website.trim()) {
@@ -13,8 +17,8 @@ export function createContactController({ checkEnquiryType = knownEnquiryType, .
     }
     const { fields, errors } = validateContact(req.body);
     if (errors.length) return res.status(400).json({ errors });
-    if (fields.enquiryType) {
-      try { await checkEnquiryType(fields.enquiryType); }
+    if (fields.enquiryTypeId) {
+      try { fields.enquiryType = await resolveEnquiryType(fields.enquiryTypeId); }
       catch (error) {
         if (error instanceof ServiceError) return res.status(error.statusCode).json(error.payload);
         console.error("Enquiry type check failed:", error.message);
