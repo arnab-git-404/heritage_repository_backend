@@ -74,11 +74,12 @@ export async function recordActivity(entry) {
   }
 }
 
-const actorPopulation = { path: "actorId", select: "name role", populate: { path: "role", select: "name" } };
+const actorPopulation = { path: "actorId", select: "name email role", populate: { path: "role", select: "name" } };
 
 function withActor(log) {
   return { ...log, actorIdentifier: log.actorIdentifier || String(log.actorId?._id || ""),
     actorName: log.actorId?.name || (log.actorType === "user" ? "Deleted account" : "Anonymous"),
+    actorEmail: log.actorId?.email || "",
     actorRole: log.actorId?.role?.name || "" };
 }
 

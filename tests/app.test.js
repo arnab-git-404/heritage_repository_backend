@@ -55,6 +55,30 @@ test("all private API groups enforce authentication before accessing storage", a
     assert.equal((await request(path)).status, 401, path);
   }
   assert.equal((await request("/api/uploads", { method: "POST" })).status, 401);
+  assert.equal((await request(`/api/admin/users/${userId}`, { ...post({ name: "X" }), method: "PATCH" })).status, 401);
+});
+
+test("an administrator creates an account with a non-admin role and a profile record", async () => {
+  const { createUser } = await import("../services/admin.service.js");
+  const created = [];
+  class FakeUser { constructor(data) { Object.assign(this, data, { _id: "u1" }); } async save() { created.push(this); } }
+  const existing = new Set(["taken@example.com"]);
+  const models = {
+    User: Object.assign(FakeUser, { findOne: async ({ email }) => (existing.has(email) ? {} : null), findByIdAndDelete: async () => {} }),
+    UserDetails: { create: async (data) => created.push(data) },
+    Role: { findOne: async ({ name }) => ({ _id: `role-${name}` }) },
+  };
+  const result = await createUser({ data: { name: " Ana ", email: "Ana@Example.com", password: "Secret#123", role: "Researcher" } }, models);
+  assert.deepEqual([result.user.email, result.user.name, result.user.role], ["ana@example.com", "Ana", "Researcher"]);
+  assert.equal(created[0].role, "role-Researcher");
+  assert.deepEqual(created[1], { user: "u1" });
+  await assert.rejects(createUser({ data: { name: "B", email: "TAKEN@example.com", password: "x" } }, models), e => e.statusCode === 409);
+  await assert.rejects(createUser({ data: { name: "B", email: "b@example.com", password: "x", role: "SuperAdmin" } }, models), e => e.statusCode === 400);
+});
+
+test("an administrator's user edit rejects a malformed user id", async () => {
+  const { updateUser } = await import("../services/admin.service.js");
+  await assert.rejects(updateUser({ id: "nope", data: { name: "X" } }), error => error.statusCode === 404);
 });
 
 test("invalid auth inputs are rejected before services run", async () => {

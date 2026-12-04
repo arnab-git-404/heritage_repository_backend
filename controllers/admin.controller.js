@@ -78,6 +78,28 @@ export async function getUser(req, res, next) {
   }
 }
 
+export async function createUser(req, res, next) {
+  try {
+    const result = await service.createUser({ data: req.body });
+    return res.status(201).json(result);
+  } catch (error) {
+    if (error instanceof ServiceError) return res.status(error.statusCode).json(error.payload);
+    console.error("Create user error:", error);
+    res.status(500).json({ errors: [{ msg: "Failed to create user" }] });
+  }
+}
+
+export async function updateUser(req, res, next) {
+  try {
+    const result = await service.updateUser({ id: req.params.id, data: req.body });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof ServiceError) return res.status(error.statusCode).json(error.payload);
+    console.error("Update user error:", error);
+    res.status(500).json({ errors: [{ msg: "Failed to update user" }] });
+  }
+}
+
 export async function updateUserRole(req, res, next) {
   try {
     const result = await service.updateUserRole({ id: req.params.id, data: req.body, actorId: req.userId });

@@ -118,7 +118,7 @@ test("log listing returns scoped pagination and filters without recording its ow
   t.mock.method(ActivityLog, "find", filter => {
     filters.push(filter);
     const query = {
-      populate(options) { assert.equal(options.path, "actorId"); assert.equal(options.select, "name role"); return query; },
+      populate(options) { assert.equal(options.path, "actorId"); assert.equal(options.select, "name email role"); return query; },
       sort(value) { assert.deepEqual(value, { createdAt: -1, _id: -1 }); return query; },
       skip(value) { assert.equal(value, 10); return query; },
       limit(value) { assert.equal(value, 10); return query; },

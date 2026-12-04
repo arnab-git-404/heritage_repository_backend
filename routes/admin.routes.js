@@ -3,6 +3,10 @@ import * as controller from "../controllers/admin.controller.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
 import { requirePermission } from "../middlewares/rbac.middleware.js";
 import { PERMISSIONS } from "../constants/permissions.js";
+import { body } from "express-validator";
+import { validateRequest } from "../middlewares/validation.middleware.js";
+import { passwordRule } from "./auth.routes.js";
+import { ASSIGNABLE_ROLES } from "../services/admin.service.js";
 
 const router = Router();
 
@@ -19,6 +23,22 @@ router.delete("/submissions/:id", requireAuth, requirePermission(PERMISSIONS.SUB
 router.get("/users", requireAuth, requirePermission(PERMISSIONS.USER_VIEW_ANY), controller.listUsers);
 
 router.get("/users/:id", requireAuth, requirePermission(PERMISSIONS.USER_VIEW_ANY), controller.getUser);
+
+router.post("/users", requireAuth, requirePermission(PERMISSIONS.USER_CREATE), [
+  body("name").isString().trim().notEmpty().withMessage("Name is required").isLength({ max: 100 }),
+  body("email").isEmail().withMessage("Please include a valid email"),
+  passwordRule,
+  body("role").optional().isIn(ASSIGNABLE_ROLES).withMessage("Choose a valid role"),
+], validateRequest, controller.createUser);
+
+router.patch("/users/:id", requireAuth, requirePermission(PERMISSIONS.USER_UPDATE_ANY), [
+  body("name").optional().trim().notEmpty().withMessage("Name cannot be empty").isLength({ max: 100 }),
+  body("bio").optional().trim().isLength({ max: 2000 }).withMessage("Bio cannot be more than 2000 characters"),
+  body(["countryId", "stateRegionId", "tribeId", "villageId"])
+    .optional({ values: "null" })
+    .custom((value) => value === "" || /^[a-f\d]{24}$/i.test(value))
+    .withMessage("Choose a location from the list"),
+], validateRequest, controller.updateUser);
 
 router.patch("/users/:id/role", requireAuth, requirePermission(PERMISSIONS.USER_UPDATE_ROLE), controller.updateUserRole);
 

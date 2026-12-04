@@ -11,6 +11,9 @@ import Permission from "../models/Permission.js";
 import RolePermission from "../models/RolePermission.js";
 import { mergeUserWithDetails, mergeUsersWithDetails, attachUserDetails } from "../utils/userDetails.js";
 import ServiceError from "../utils/ServiceError.js";
+import mongoose from "mongoose";
+import { updateProfile } from "./auth.service.js";
+import { DEFAULT_ROLE, ROLES } from "../constants/roles.js";
 import { escapeHtml, escapeRegex, pageParams } from "../utils/sanitize.js";
 
 export async function getStats() {
@@ -362,6 +365,40 @@ export async function getUser(input) {
     },
     recentSubmissions: submissions,
   };
+}
+
+// Roles an administrator can give a new account here; Admin and SuperAdmin are granted separately.
+export const ASSIGNABLE_ROLES = [ROLES.VIEWER, ROLES.CONTRIBUTOR, ROLES.RESEARCHER, ROLES.CUSTODIAN];
+
+/** Creates an account for someone else, with a starting password the administrator passes on. */
+export async function createUser(input, models = { User, UserDetails, Role }) {
+  const name = String(input.data.name).trim();
+  const email = String(input.data.email).trim().toLowerCase();
+  const roleName = input.data.role || DEFAULT_ROLE;
+  if (!ASSIGNABLE_ROLES.includes(roleName)) throw new ServiceError(400, { errors: [{ msg: "Choose a valid role" }] });
+
+  if (await models.User.findOne({ email })) {
+    throw new ServiceError(409, { errors: [{ msg: "An account with this email already exists" }] });
+  }
+  const role = await models.Role.findOne({ name: roleName });
+  if (!role) throw new ServiceError(500, { errors: [{ msg: "Roles are not set up. Run npm run seed:rbac." }] });
+
+  const user = new models.User({ name, email, password: input.data.password, role: role._id });
+  await user.save();
+  try {
+    await models.UserDetails.create({ user: user._id });
+  } catch (error) {
+    await models.User.findByIdAndDelete(user._id);
+    throw error;
+  }
+  return { message: "User created", user: { _id: user._id, name, email, role: roleName, createdAt: user.createdAt } };
+}
+
+/** An administrator's edit of another user's profile. Email and role are not changed here. */
+export async function updateUser(input) {
+  if (!mongoose.isValidObjectId(input.id)) throw new ServiceError(404, { errors: [{ msg: "User not found" }] });
+  const { name, bio, countryId, stateRegionId, tribeId, villageId } = input.data;
+  return updateProfile({ userId: input.id, data: { name, bio, countryId, stateRegionId, tribeId, villageId } });
 }
 
 export async function updateUserRole(input) {

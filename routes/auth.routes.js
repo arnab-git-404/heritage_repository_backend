@@ -8,7 +8,7 @@ import { validateRequest } from "../middlewares/validation.middleware.js";
 const router = Router();
 
 // One password policy for sign-up and reset (mirrored in the ERP's AuthForm).
-const passwordRule = body('password')
+export const passwordRule = body('password')
   .isString()
   .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*[^A-Za-z0-9]).{8,}$/)
   .withMessage('Password must be at least 8 characters and include uppercase, lowercase, and a special character');

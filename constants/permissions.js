@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   AMENDMENT_REVIEW: 'amendment:review',
 
   USER_VIEW_ANY: 'user:view_any',
+  USER_CREATE: 'user:create',
+  USER_UPDATE_ANY: 'user:update_any',
   USER_UPDATE_ROLE: 'user:update_role',
   USER_DELETE_ANY: 'user:delete_any',
 
@@ -31,6 +33,8 @@ export const PERMISSION_DESCRIPTIONS = {
   [PERMISSIONS.AMENDMENT_VIEW_ANY]: 'View any amendment request',
   [PERMISSIONS.AMENDMENT_REVIEW]: 'Approve or reject amendment requests',
   [PERMISSIONS.USER_VIEW_ANY]: 'View any user account',
+  [PERMISSIONS.USER_CREATE]: 'Create user accounts',
+  [PERMISSIONS.USER_UPDATE_ANY]: "Edit any user's name, location and bio",
   [PERMISSIONS.USER_UPDATE_ROLE]: "Change a user's role",
   [PERMISSIONS.USER_DELETE_ANY]: 'Delete any user account',
   [PERMISSIONS.ROLE_MANAGE]: 'Create roles and change which permissions a role grants',
