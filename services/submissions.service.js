@@ -11,6 +11,8 @@ import { uploadContentFile as uploadToCloudinary } from "./storage.service.js";
 import { parseJsonField } from "../utils/sanitize.js";
 import ServiceError from "../utils/ServiceError.js";
 import { resolveMasterRefs, stripMasterFields } from "./masterRefs.js";
+import { drafts, DRAFT_FILE_FIELDS } from "./drafts.service.js";
+import SubmissionDraft from "../models/SubmissionDraft.js";
 
 export async function createSubmission(input) {
   console.log('📝 New submission request from user:', input.userId);
@@ -45,104 +47,35 @@ export async function createSubmission(input) {
     throw new ServiceError(400, { errors: [{ msg: 'Ethics agreement is required' }] });
   }
 
-  // Upload content file
-  console.log('⬆️  Uploading content file...');
-  let contentUrl = '';
-  let contentCloudinaryId = '';
+  // Files come from this request or, when finishing a draft, from the draft's earlier uploads.
+  const draft = input.data.draftId ? await drafts.owned(input.userId, input.data.draftId) : null;
+  const has = (field) => Boolean(input.files?.[field]?.[0] || draft?.files?.[DRAFT_FILE_FIELDS[field]]?.url);
+  if (!has('contentFile')) throw new ServiceError(400, { errors: [{ msg: 'Content file is required' }] });
+  if (!has('consentFile')) throw new ServiceError(400, { errors: [{ msg: 'Consent file is required' }] });
 
-  if (input.files?.contentFile?.[0]) {
-    try {
-      const file = input.files.contentFile[0];
-      console.log('Content file:', file.originalname, file.mimetype, file.size);
-
-      const contentResult = await uploadToCloudinary(
-        file.buffer,
-        `submissions/${input.userId}/content`,
-        file.originalname, input.userId, file.mimetype
-      );
-
-      contentUrl = contentResult.secure_url;
-      contentCloudinaryId = contentResult.public_id;
-      console.log('✅ Content uploaded:', contentUrl);
-    } catch (error) {
-      console.error('❌ Content upload failed:', error);
-      throw new ServiceError(error.status || (error.name === 'VersionError' ? 409 : 500), {
-        errors: [{ msg: 'Failed to upload content file: ' + error.message }]
-      });
+  // Required files fail the request when their upload fails; optional ones are skipped.
+  const storeFile = async (field, required) => {
+    const key = DRAFT_FILE_FIELDS[field];
+    const file = input.files?.[field]?.[0];
+    if (!file) {
+      const saved = draft?.files?.[key];
+      return { url: saved?.url || '', publicId: saved?.publicId || '' };
     }
-  } else {
-    throw new ServiceError(400, { errors: [{ msg: 'Content file is required' }] });
-  }
-
-  // Upload consent file
-  console.log('⬆️  Uploading consent file...');
-  let consentFileUrl = '';
-  let consentCloudinaryId = '';
-
-  if (input.files?.consentFile?.[0]) {
     try {
-      const file = input.files.consentFile[0];
-      console.log('Consent file:', file.originalname, file.mimetype, file.size);
-
-      const consentResult = await uploadToCloudinary(
-        file.buffer,
-        `submissions/${input.userId}/consent`,
-        file.originalname, input.userId, file.mimetype
+      const result = await uploadToCloudinary(
+        file.buffer, `submissions/${input.userId}/${key}`, file.originalname, input.userId, file.mimetype
       );
-
-      consentFileUrl = consentResult.secure_url;
-      consentCloudinaryId = consentResult.public_id;
-      console.log('✅ Consent uploaded:', consentFileUrl);
+      return { url: result.secure_url, publicId: result.public_id };
     } catch (error) {
-      console.error('❌ Consent upload failed:', error);
-      throw new ServiceError(error.status || (error.name === 'VersionError' ? 409 : 500), {
-        errors: [{ msg: 'Failed to upload consent file: ' + error.message }]
-      });
+      console.error(`Upload of ${key} file failed:`, error);
+      if (!required) return { url: '', publicId: '' };
+      throw new ServiceError(error.status || 500, { errors: [{ msg: `Failed to upload ${key} file: ` + error.message }] });
     }
-  } else {
-    throw new ServiceError(400, { errors: [{ msg: 'Consent file is required' }] });
-  }
-
-  // Optional files
-  let translationFileUrl = '';
-  let translationCloudinaryId = '';
-  if (input.files?.translationFile?.[0]) {
-    console.log('⬆️  Uploading translation file...');
-    try {
-      const file = input.files.translationFile[0];
-      const translationResult = await uploadToCloudinary(
-        file.buffer,
-        `submissions/${input.userId}/translation`,
-        file.originalname, input.userId, file.mimetype
-      );
-      translationFileUrl = translationResult.secure_url;
-      translationCloudinaryId = translationResult.public_id;
-      console.log('✅ Translation uploaded:', translationFileUrl);
-    } catch (error) {
-      console.error('⚠️  Translation upload failed:', error);
-      // Non-critical, continue
-    }
-  }
-
-  let verificationDocUrl = '';
-  let verificationCloudinaryId = '';
-  if (input.files?.verificationDoc?.[0]) {
-    console.log('⬆️  Uploading verification document...');
-    try {
-      const file = input.files.verificationDoc[0];
-      const verificationResult = await uploadToCloudinary(
-        file.buffer,
-        `submissions/${input.userId}/verification`,
-        file.originalname, input.userId, file.mimetype
-      );
-      verificationDocUrl = verificationResult.secure_url;
-      verificationCloudinaryId = verificationResult.public_id;
-      console.log('✅ Verification uploaded:', verificationDocUrl);
-    } catch (error) {
-      console.error('⚠️  Verification upload failed:', error);
-      // Non-critical, continue
-    }
-  }
+  };
+  const { url: contentUrl, publicId: contentCloudinaryId } = await storeFile('contentFile', true);
+  const { url: consentFileUrl, publicId: consentCloudinaryId } = await storeFile('consentFile', true);
+  const { url: translationFileUrl, publicId: translationCloudinaryId } = await storeFile('translationFile', false);
+  const { url: verificationDocUrl, publicId: verificationCloudinaryId } = await storeFile('verificationDoc', false);
 
   // Create submission
   console.log('💾 Saving submission to database...');
@@ -191,6 +124,8 @@ export async function createSubmission(input) {
 
   await saveWithHistory(submission);
   console.log('✅ Submission saved:', submission._id);
+  // The draft's files now belong to the submission, so only the draft record is removed.
+  if (draft) await SubmissionDraft.deleteOne({ _id: draft._id });
 
   return {
     message: 'Submission created successfully',
