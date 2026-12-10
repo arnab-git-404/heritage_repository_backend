@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import UserDetails from '../models/UserDetails.js';
 import Role from '../models/Role.js';
 import Submission from '../models/Submission.js';
+import EmailOtp from '../models/EmailOtp.js';
 import { mergeUserWithDetails } from '../utils/userDetails.js';
 import { DEFAULT_ROLE } from '../constants/roles.js';
 import crypto from 'crypto';
@@ -36,8 +37,69 @@ async function uploadAvatarToCloudinary(buffer, folder = 'avatars') {
   });
 }
 
+const OTP_VALID_MINUTES = 10;
+const OTP_RESEND_SECONDS = 60;
+const OTP_MAX_ATTEMPTS = 5;
+
+const otpEmail = (email) => email.trim().toLowerCase();
+const hashOtp = (email, otp) =>
+  crypto.createHmac('sha256', process.env.JWT_SECRET).update(`${email}:${otp}`).digest('hex');
+
+export async function sendRegistrationOtp(input, notify = sendMail) {
+  const email = otpEmail(input.data.email);
+
+  if (!process.env.JWT_SECRET) {
+    throw new ServiceError(500, { errors: [{ msg: 'Server misconfiguration: JWT secret not set' }] });
+  }
+
+  await dbConnect();
+
+  if (await User.findOne({ email })) {
+    throw new ServiceError(400, { errors: [{ msg: 'User already exists' }] });
+  }
+
+  const otp = String(crypto.randomInt(1000000)).padStart(6, '0');
+  const now = Date.now();
+  try {
+    // Matches only when a resend is allowed; otherwise the upsert hits the unique email index.
+    // Attempts are not reset, so resending does not buy more guesses.
+    await EmailOtp.findOneAndUpdate(
+      { email, sentAt: { $lte: new Date(now - OTP_RESEND_SECONDS * 1000) }, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+      { $set: { codeHash: hashOtp(email, otp), sentAt: new Date(now), expiresAt: new Date(now + OTP_VALID_MINUTES * 60 * 1000) } },
+      { upsert: true }
+    );
+  } catch (err) {
+    if (err.code !== 11000) throw err;
+    throw new ServiceError(429, { errors: [{ msg: `Please wait before requesting another code. After ${OTP_MAX_ATTEMPTS} wrong attempts, try again in ${OTP_VALID_MINUTES} minutes.` }] });
+  }
+
+  const sent = await notify({
+    to: email,
+    subject: 'Your verification code',
+    text: `Your verification code is ${otp}. It is valid for ${OTP_VALID_MINUTES} minutes. If you did not request it, ignore this email.`,
+    html: `<p>Your verification code is <strong style="font-size:20px">${otp}</strong>.</p><p>It is valid for ${OTP_VALID_MINUTES} minutes. If you did not request it, ignore this email.</p>`
+  });
+  if (!sent) {
+    await EmailOtp.updateOne({ email }, { sentAt: new Date(0) }); // allow an immediate retry
+    throw new ServiceError(503, { errors: [{ msg: 'We could not send the verification email. Please try again later.' }] });
+  }
+
+  return { message: `A verification code was sent to ${email}. It is valid for ${OTP_VALID_MINUTES} minutes.` };
+}
+
+async function verifyRegistrationOtp(email, otp) {
+  // The attempt is counted before comparing, so parallel guesses cannot exceed the limit.
+  const record = await EmailOtp.findOneAndUpdate(
+    { email, expiresAt: { $gt: new Date() }, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+    { $inc: { attempts: 1 } }
+  );
+  if (!record || record.codeHash !== hashOtp(email, otp)) {
+    throw new ServiceError(400, { errors: [{ msg: 'Invalid or expired verification code' }] });
+  }
+}
+
 export async function register(input) {
-  const { name, email, password } = input.data;
+  const { name, email, password, otp } = input.data;
 
   if (!process.env.JWT_SECRET) {
     throw new ServiceError(500, { errors: [{ msg: 'Server misconfiguration: JWT secret not set' }] });
@@ -58,6 +120,8 @@ export async function register(input) {
     throw new ServiceError(500, { errors: [{ msg: 'Server misconfiguration: roles not seeded' }] });
   }
 
+  await verifyRegistrationOtp(otpEmail(email), otp);
+
   // Create new user
   user = new User({
     name,
@@ -76,6 +140,8 @@ export async function register(input) {
     await User.findByIdAndDelete(user._id);
     throw detailsErr;
   }
+
+  await EmailOtp.deleteOne({ email: otpEmail(email) });
 
   // Create JWT
   const payload = {

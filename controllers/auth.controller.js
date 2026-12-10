@@ -24,6 +24,18 @@ export async function register(req, res, next) {
   }
 }
 
+export async function sendRegistrationOtp(req, res, next) {
+  try {
+    const result = await service.sendRegistrationOtp({ data: req.body });
+    return res.status(200).json(result);
+  } catch (err) {
+    if (err instanceof ServiceError)
+      return res.status(err.statusCode).json(err.payload);
+    console.error(err);
+    return res.status(500).json({ errors: [{ msg: "Server error" }] });
+  }
+}
+
 export async function login(req, res, next) {
   try {
     const result = await service.login({ data: req.body });

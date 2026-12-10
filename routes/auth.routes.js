@@ -4,6 +4,7 @@ import { requireAuth } from "../middlewares/auth.middleware.js";
 import { avatarUpload as upload } from "../middlewares/upload.middleware.js";
 import { body } from "express-validator";
 import { validateRequest } from "../middlewares/validation.middleware.js";
+import { createOtpRateLimit } from "../middlewares/rateLimit.middleware.js";
 
 const router = Router();
 
@@ -13,10 +14,14 @@ export const passwordRule = body('password')
   .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*[^A-Za-z0-9]).{8,}$/)
   .withMessage('Password must be at least 8 characters and include uppercase, lowercase, and a special character');
 
+router.post('/register/otp', createOtpRateLimit(),
+  [body('email', 'Please include a valid email').isEmail()], validateRequest, controller.sendRegistrationOtp);
+
 router.post('/register', [
   body('name', 'Name is required').not().isEmpty(),
   body('email', 'Please include a valid email').isEmail(),
   passwordRule,
+  body('otp', 'Enter the 6-digit verification code').isString().matches(/^\d{6}$/),
 ], validateRequest, controller.register);
 
 router.post('/login', [

@@ -11,6 +11,9 @@ import Permission from "../models/Permission.js";
 import Submission from "../models/Submission.js";
 import { DEFAULT_ROLE } from "../constants/roles.js";
 import ActivityLog from "../models/ActivityLog.js";
+import EmailOtp from "../models/EmailOtp.js";
+import { createHmac } from "node:crypto";
+import { sendRegistrationOtp } from "../services/auth.service.js";
 
 let listener;
 let base;
@@ -115,14 +118,41 @@ test("registration creates a default role and profile through the canonical serv
     return this;
   });
   const details = t.mock.method(UserDetails, "create", async input => input);
-  const response = await request("/api/auth/register", post({
-    name: "Example Visitor", email: "visitor@example.test", password: "Example!123",
-  }));
+  const codeHash = createHmac("sha256", process.env.JWT_SECRET).update("visitor@example.test:123456").digest("hex");
+  t.mock.method(EmailOtp, "findOneAndUpdate", async () => ({ codeHash }));
+  const consumed = t.mock.method(EmailOtp, "deleteOne", async () => ({}));
+  const input = { name: "Example Visitor", email: "visitor@example.test", password: "Example!123" };
+  assert.equal((await request("/api/auth/register", post(input))).status, 400);
+  const wrong = await request("/api/auth/register", post({ ...input, otp: "000000" }));
+  assert.equal(wrong.status, 400);
+  assert.equal(saved.mock.callCount(), 0);
+  const response = await request("/api/auth/register", post({ ...input, otp: "123456" }));
   assert.equal(response.status, 200);
+  assert.equal(consumed.mock.callCount(), 1);
   const result = await response.json();
   assert.ok(jwt.verify(result.token, process.env.JWT_SECRET).user.id);
   assert.equal(saved.mock.callCount(), 1);
   assert.equal(details.mock.callCount(), 1);
+});
+
+test("a sign-up code is emailed, stored only as a hash, and throttled", async t => {
+  t.mock.method(mongoose, "connect", async () => ({ connection: { host: "fixture", name: "fixture" } }));
+  t.mock.method(User, "findOne", async () => null);
+  let stored;
+  const store = t.mock.method(EmailOtp, "findOneAndUpdate", async (filter, update) => { stored = update.$set; });
+  let mail;
+  const input = { data: { email: " Visitor@Example.test " } };
+  const result = await sendRegistrationOtp(input, async message => { mail = message; return true; });
+  const otp = mail.text.match(/\d{6}/)[0];
+  assert.equal(mail.to, "visitor@example.test");
+  assert.ok(!JSON.stringify(result).includes(otp));
+  assert.notEqual(stored.codeHash, otp);
+  assert.equal(stored.expiresAt - stored.sentAt, 10 * 60 * 1000);
+
+  t.mock.method(EmailOtp, "updateOne", async () => ({}));
+  await assert.rejects(sendRegistrationOtp(input, async () => false), e => e.statusCode === 503);
+  store.mock.mockImplementation(async () => { throw Object.assign(new Error("duplicate"), { code: 11000 }); });
+  await assert.rejects(sendRegistrationOtp(input, async () => true), e => e.statusCode === 429);
 });
 
 test("permission checks reject an authenticated user without the required grant", async t => {

@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 
 export const CAPTURE_LIMIT = 16 * 1024;
-const sensitive = /password|passwd|passphrase|token|secret|authorization|cookie|credential|signature|consent|verification|apikey|privatekey|cloudinaryid/;
+const sensitive = /password|passwd|passphrase|token|secret|authorization|cookie|credential|signature|consent|verification|apikey|privatekey|cloudinaryid|otp/;
 const privateField = /^(buffer|rawbody|file|files|filecontent|document|attachments|assets|stack|value)$|(?:fileurl|contenturl)$/;
 
 // Bound traversal as well as stored size; never mutate the original request/response.
