@@ -12,8 +12,11 @@ import amendmentsRoutes from "./amendments.routes.js";
 import activityLogRoutes from "./activityLog.routes.js";
 import settingsRoutes from "./settings.routes.js";
 import masterDataRoutes from "./masterData.routes.js";
+import { branding } from "../controllers/settings.controller.js";
 
 const router = Router();
+// Public: sign-in pages and the website show the logo before anyone is authenticated.
+router.get("/branding", branding);
 router.use("/auth", authRoutes);
 router.use("/users", userRoutes);
 router.use("/admin", adminRoutes);

@@ -13,6 +13,9 @@ import { sendMail } from "../utils/mailer.js";
 import { getContactRecipient } from "../services/settings.service.js";
 import { decryptSettingSecret, encryptSettingSecret } from "../utils/settingsEncryption.js";
 import { smtpFixture } from "../test/smtpFixture.mjs";
+import { Writable } from "node:stream";
+import cloudinary from "../config/cloudinary.js";
+import MediaAsset from "../models/MediaAsset.js";
 
 const actorId = "000000000000000000000001";
 let store = null;
@@ -33,7 +36,7 @@ before(async () => {
     return { select: () => ({ lean: async () => clone(store) }) };
   }));
   mocks.push(mock.method(Setting, "findOneAndUpdate", (filter, change, options) => ({ select: async () => {
-    if (store && store.version !== filter.version) return null;
+    if (store && "version" in filter && store.version !== filter.version) return null;
     if (!store && !options.upsert) return null;
     const defaults = new Setting().toObject();
     store = { ...defaults, ...store, ...clone(change.$set), updatedAt: new Date().toISOString() };
@@ -199,4 +202,33 @@ test("SMTP testing is rate limited per authenticated administrator", async () =>
   const limited = await request("/smtp/test", "POST", { to: "recipient@example.test" }, user);
   assert.equal(limited.status, 429);
   assert.ok(limited.headers.get("ratelimit"));
+});
+
+test("logo upload is permission-checked, rejects non-images, and keeps the SMTP version", async () => {
+  mocks.push(mock.method(cloudinary.uploader, "upload_stream", (options, done) => new Writable({
+    write(chunk, encoding, next) { next(); },
+    final(next) { done(null, { public_id: "branding/logo", secure_url: "https://example.test/logo.png", resource_type: "image", bytes: 8 }); next(); },
+  })));
+  mocks.push(mock.method(MediaAsset, "findOneAndUpdate", async () => ({})));
+  const upload = bytes => {
+    const body = new FormData();
+    body.append("logo", new Blob([bytes], { type: "image/png" }), "logo.png");
+    return fetch(`${base}/logo`, { method: "PUT", headers: { Authorization: `Bearer ${jwt.sign({ user: { id: actorId } }, process.env.JWT_SECRET)}` }, body });
+  };
+  const png = Buffer.from("89504e470d0a1a0a", "hex");
+  await save();
+
+  assert.equal((await upload(Buffer.from("<svg/>"))).status, 400);
+  assert.equal((await upload(Buffer.alloc(1024 * 1024 + 1))).status, 413);
+  allowed = new Set([PERMISSIONS.SETTINGS_VIEW]);
+  assert.equal((await upload(png)).status, 403);
+  allowed = new Set(Object.values(PERMISSIONS));
+  assert.equal((await upload(png)).status, 200);
+  assert.equal(store.version, 1);
+  assert.equal(store.smtp.fromName, "Repository Test");
+
+  const branding = () => fetch(base.replace("/admin/settings", "/branding")).then(response => response.json());
+  assert.deepEqual(await branding(), { logoUrl: "https://example.test/logo.png" });
+  assert.equal((await request("/logo", "DELETE")).status, 200);
+  assert.deepEqual(await branding(), { logoUrl: "" });
 });

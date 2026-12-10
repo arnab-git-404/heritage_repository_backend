@@ -2,6 +2,7 @@ import multer from "multer";
 
 const storage = multer.memoryStorage();
 export const avatarUpload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+export const logoUpload = multer({ storage, limits: { fileSize: 1024 * 1024, files: 1 } });
 export const contentUpload = multer({ storage, limits: { fileSize: 200 * 1024 * 1024, files: 5 } });
 export const mediaUpload = multer({
   storage,

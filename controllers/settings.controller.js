@@ -1,4 +1,4 @@
-import { getSettings, saveSmtpSettings } from "../services/settings.service.js";
+import { getBranding, getSettings, removeLogo, saveLogo, saveSmtpSettings } from "../services/settings.service.js";
 import { testSmtp } from "../services/smtp.service.js";
 import ServiceError from "../utils/ServiceError.js";
 
@@ -17,6 +17,21 @@ export async function get(req, res) {
 export async function updateSmtp(req, res) {
   res.set("Cache-Control", "no-store");
   try { return res.json(await saveSmtpSettings(req.body, req.userId)); }
+  catch (error) { return failure(res, error); }
+}
+
+export async function branding(req, res) {
+  try { return res.json(await getBranding()); }
+  catch (error) { return failure(res, error); }
+}
+
+export async function updateLogo(req, res) {
+  try { return res.json(await saveLogo(req.file, req.userId)); }
+  catch (error) { return failure(res, error); }
+}
+
+export async function deleteLogo(req, res) {
+  try { return res.json(await removeLogo(req.userId)); }
   catch (error) { return failure(res, error); }
 }
 

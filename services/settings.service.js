@@ -1,6 +1,7 @@
 import Setting from "../models/Setting.js";
 import ServiceError from "../utils/ServiceError.js";
 import { decryptSettingSecret, encryptSettingSecret } from "../utils/settingsEncryption.js";
+import { uploadContentFile } from "./storage.service.js";
 
 const fields = ["enabled", "host", "port", "security", "authEnabled", "username", "fromName", "fromEmail", "replyTo", "contactEmail", "supportEmail"];
 const fail = message => { throw new ServiceError(400, { errors: [{ msg: message }] }); };
@@ -10,7 +11,7 @@ function publicSettings(document) {
   const source = document?.toObject ? document.toObject() : document;
   const smtp = Object.fromEntries(fields.map(field => [field, source.smtp[field]]));
   smtp.hasPassword = Boolean(source.smtp.passwordEncrypted);
-  return { schemaVersion: source.schemaVersion, version: source.version, smtp,
+  return { schemaVersion: source.schemaVersion, version: source.version, smtp, logoUrl: source.logoUrl || "",
     updatedAt: source.updatedAt || null, updatedBy: source.updatedBy || null };
 }
 
@@ -62,6 +63,31 @@ export async function saveSmtpSettings(body, actorId) {
   }
   if (!saved) throw new ServiceError(409, { errors: [{ msg: "Settings were changed by another administrator. Reload before saving." }] });
   return publicSettings(saved);
+}
+
+export async function getBranding() {
+  return { logoUrl: (await load())?.logoUrl || "" };
+}
+
+// The logo does not bump `version`, so an open email form can still be saved afterwards.
+async function setLogoUrl(logoUrl, actorId) {
+  const saved = await Setting.findOneAndUpdate({ _id: "application" }, {
+    $set: { logoUrl, updatedBy: actorId },
+    $setOnInsert: { schemaVersion: 1, version: 0 },
+  }, { upsert: true, new: true, runValidators: true }).select("+smtp.passwordEncrypted");
+  return { logoUrl: saved.logoUrl };
+}
+
+export async function saveLogo(file, actorId) {
+  // Check the file's own signature: the declared mimetype comes from the client.
+  const signature = file?.buffer.toString("hex", 0, 12) || "";
+  if (!/^(89504e470d0a1a0a|ffd8ff|52494646.{8}57454250)/.test(signature)) fail("Upload a PNG, JPG or WebP image.");
+  const uploaded = await uploadContentFile(file.buffer, "branding", file.originalname, actorId, file.mimetype);
+  return setLogoUrl(uploaded.secure_url, actorId);
+}
+
+export async function removeLogo(actorId) {
+  return setLogoUrl("", actorId);
 }
 
 export async function getSmtpConfiguration() {

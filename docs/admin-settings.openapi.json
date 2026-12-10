@@ -265,6 +265,174 @@
           }
         }
       }
+    },
+    "/admin/settings/logo": {
+      "put": {
+        "operationId": "uploadLogo",
+        "summary": "Upload the application logo",
+        "description": "Requires settings:manage. PNG, JPG or WebP up to 1 MB. Does not change the settings version.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "logo"
+                ],
+                "properties": {
+                  "logo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved logo URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "logoUrl"
+                  ],
+                  "properties": {
+                    "logoUrl": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a supported image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing settings:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeLogo",
+        "summary": "Remove the application logo",
+        "description": "Requires settings:manage.",
+        "responses": {
+          "200": {
+            "description": "Logo cleared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "logoUrl"
+                  ],
+                  "properties": {
+                    "logoUrl": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing settings:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/branding": {
+      "get": {
+        "operationId": "getBranding",
+        "summary": "Read public branding",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Current logo URL, or empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "logoUrl"
+                  ],
+                  "properties": {
+                    "logoUrl": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Settings unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -439,7 +607,8 @@
           "version",
           "smtp",
           "updatedAt",
-          "updatedBy"
+          "updatedBy",
+          "logoUrl"
         ],
         "properties": {
           "schemaVersion": {
@@ -464,6 +633,10 @@
             "type": "string",
             "nullable": true,
             "description": "User ObjectId of the last editor."
+          },
+          "logoUrl": {
+            "type": "string",
+            "description": "Uploaded logo URL, or empty."
           }
         }
       },

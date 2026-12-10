@@ -22,6 +22,7 @@ const settingSchema = new mongoose.Schema({
   schemaVersion: { type: Number, enum: [1], default: 1 },
   version: { type: Number, min: 0, default: 0, validate: Number.isSafeInteger },
   smtp: { type: smtpSchema, default: () => ({}) },
+  logoUrl: { type: String, maxlength: 2048, default: "" },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
 }, { timestamps: true, versionKey: false, strict: "throw", bufferCommands: false });
 
