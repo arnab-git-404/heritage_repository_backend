@@ -5,6 +5,8 @@ import ApprovedContent from "../models/ApprovedContent.js";
 import User from "../models/User.js";
 import UserDetails from "../models/UserDetails.js";
 import { sendMail } from "../utils/mailer.js";
+import { submissionApprovedEmail, submissionDeletedEmail, submissionRejectedEmail } from "../utils/emails/submission.js";
+import { amendmentApprovedEmail, amendmentRejectedEmail } from "../utils/emails/amendment.js";
 import AmendmentRequest from '../models/AmendmentRequest.js';
 import Role from "../models/Role.js";
 import Permission from "../models/Permission.js";
@@ -14,7 +16,7 @@ import ServiceError from "../utils/ServiceError.js";
 import mongoose from "mongoose";
 import { updateProfile } from "./auth.service.js";
 import { DEFAULT_ROLE, ROLES } from "../constants/roles.js";
-import { escapeHtml, escapeRegex, pageParams } from "../utils/sanitize.js";
+import { escapeRegex, pageParams } from "../utils/sanitize.js";
 
 export async function getStats() {
   const [
@@ -204,20 +206,7 @@ export async function reviewSubmissionStatus(input) {
     const userName = submission.userId?.name || "User";
 
     if (userEmail) {
-      await sendMail({
-        to: userEmail,
-        subject: "Heritage Repository - Submission Rejected",
-        html: `
-          <h2>Submission Rejected</h2>
-          <p>Dear ${escapeHtml(userName)},</p>
-          <p>Unfortunately, your submission "<strong>${escapeHtml(submission.title)}</strong>" has been rejected.</p>
-          ${reason ? `<p><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ""}
-          <p>If you have any questions, please contact our support team.</p>
-          <br>
-          <p>Best regards,<br>Heritage Repository Team</p>
-        `,
-        text: `Dear ${userName},\n\nYour submission "${submission.title}" has been rejected.\n${reason ? `\nReason: ${reason}` : ""}\n\nBest regards,\nHeritage Repository Team`,
-      });
+      await sendMail({ to: userEmail, ...submissionRejectedEmail({ name: userName, title: submission.title, reason }) });
     }
 
     return { message: "Submission rejected successfully", submission };
@@ -228,19 +217,7 @@ export async function reviewSubmissionStatus(input) {
     const userName = submission.userId?.name || "User";
 
     if (userEmail) {
-      await sendMail({
-        to: userEmail,
-        subject: "Heritage Repository - Submission Approved",
-        html: `
-          <h2>Submission Approved! 🎉</h2>
-          <p>Dear ${escapeHtml(userName)},</p>
-          <p>Congratulations! Your submission "<strong>${escapeHtml(submission.title)}</strong>" has been approved and is now live on the Heritage Repository.</p>
-          <p>Thank you for contributing to preserving cultural heritage.</p>
-          <br>
-          <p>Best regards,<br>Heritage Repository Team</p>
-        `,
-        text: `Dear ${userName},\n\nCongratulations! Your submission "${submission.title}" has been approved and is now live.\n\nThank you for your contribution!\n\nBest regards,\nHeritage Repository Team`,
-      });
+      await sendMail({ to: userEmail, ...submissionApprovedEmail({ name: userName, title: submission.title }) });
     }
 
     return { message: "Submission approved successfully", submission };
@@ -264,23 +241,7 @@ export async function deleteSubmission(input) {
   const userName = submission.userId?.name || "User";
 
   if (userEmail) {
-    await sendMail({
-      to: userEmail,
-      subject: "Heritage Repository - Submission Deleted",
-      html: `
-        <h2>Submission Deleted</h2>
-        <p>Dear ${escapeHtml(userName)},</p>
-        <p>Your submission "<strong>${escapeHtml(submission.title)}</strong>" has been deleted from the Heritage Repository.</p>
-        ${submission.rejectionReason
-          ? `<p><strong>Previous rejection reason:</strong> ${escapeHtml(submission.rejectionReason)}</p>`
-          : ""
-        }
-        <p>If you have any questions, please contact our support team.</p>
-        <br>
-        <p>Best regards,<br>Heritage Repository Team</p>
-      `,
-      text: `Dear ${userName},\n\nYour submission "${submission.title}" has been deleted.\n${submission.rejectionReason ? `\nPrevious rejection reason: ${submission.rejectionReason}` : ""}\n\nBest regards,\nHeritage Repository Team`,
-    });
+    await sendMail({ to: userEmail, ...submissionDeletedEmail({ name: userName, title: submission.title, reason: submission.rejectionReason }) });
   }
 
   return { message: "Submission deleted successfully" };
@@ -665,18 +626,7 @@ export async function reviewAmendmentStatus(input) {
     if (userEmail) {
       await sendMail({
         to: userEmail,
-        subject: `Amendment Approved - v${amendment.versionNumber}`,
-        html: `
-          <h2>Amendment Approved! 🎉</h2>
-          <p>Dear ${escapeHtml(userName)},</p>
-          <p>Your amendment request has been approved and is now live as <strong>Version ${amendment.versionNumber}</strong>.</p>
-          <p><strong>Changes:</strong> ${escapeHtml(amendment.changesSummary)}</p>
-          ${reviewNotes ? `<p><strong>Admin notes:</strong> ${escapeHtml(reviewNotes)}</p>` : ''}
-          <p>Your content is now updated with the new changes.</p>
-          <br>
-          <p>Best regards,<br>Heritage Repository Team</p>
-        `,
-        text: `Amendment approved - v${amendment.versionNumber}\n\nChanges: ${amendment.changesSummary}`
+        ...amendmentApprovedEmail({ name: userName, version: amendment.versionNumber, changes: amendment.changesSummary, notes: reviewNotes })
       });
     }
 
@@ -696,19 +646,10 @@ export async function reviewAmendmentStatus(input) {
     if (userEmail) {
       await sendMail({
         to: userEmail,
-        subject: 'Amendment Rejected',
-        html: `
-          <h2>Amendment Rejected</h2>
-          <p>Dear ${escapeHtml(userName)},</p>
-          <p>Unfortunately, your amendment request for <strong>Version ${amendment.versionNumber}</strong> was not approved.</p>
-          <p><strong>Your proposed changes:</strong> ${escapeHtml(amendment.changesSummary)}</p>
-          ${reviewNotes ? `<p><strong>Reason:</strong> ${escapeHtml(reviewNotes)}</p>` : ''}
-          <p>Your content remains at <strong>Version ${amendment.previousVersionNumber}</strong>.</p>
-          <p>You can submit a new amendment request with the necessary corrections.</p>
-          <br>
-          <p>Best regards,<br>Heritage Repository Team</p>
-        `,
-        text: `Amendment rejected - Staying at v${amendment.previousVersionNumber}\n\nReason: ${reviewNotes}`
+        ...amendmentRejectedEmail({
+          name: userName, version: amendment.versionNumber, currentVersion: amendment.previousVersionNumber,
+          changes: amendment.changesSummary, notes: reviewNotes
+        })
       });
     }
 

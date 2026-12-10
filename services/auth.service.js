@@ -9,6 +9,8 @@ import { mergeUserWithDetails } from '../utils/userDetails.js';
 import { DEFAULT_ROLE } from '../constants/roles.js';
 import crypto from 'crypto';
 import { sendMail } from '../utils/mailer.js';
+import { passwordResetEmail, verificationCodeEmail } from '../utils/emails/account.js';
+import { appUrl } from '../utils/emails/layout.js';
 import cloudinary from "../config/cloudinary.js";
 import streamifier from 'streamifier';
 import { dbConnect } from '../utils/db.js';
@@ -73,12 +75,7 @@ export async function sendRegistrationOtp(input, notify = sendMail) {
     throw new ServiceError(429, { errors: [{ msg: `Please wait before requesting another code. After ${OTP_MAX_ATTEMPTS} wrong attempts, try again in ${OTP_VALID_MINUTES} minutes.` }] });
   }
 
-  const sent = await notify({
-    to: email,
-    subject: 'Your verification code',
-    text: `Your verification code is ${otp}. It is valid for ${OTP_VALID_MINUTES} minutes. If you did not request it, ignore this email.`,
-    html: `<p>Your verification code is <strong style="font-size:20px">${otp}</strong>.</p><p>It is valid for ${OTP_VALID_MINUTES} minutes. If you did not request it, ignore this email.</p>`
-  });
+  const sent = await notify({ to: email, ...verificationCodeEmail(otp, OTP_VALID_MINUTES) });
   if (!sent) {
     await EmailOtp.updateOne({ email }, { sentAt: new Date(0) }); // allow an immediate retry
     throw new ServiceError(503, { errors: [{ msg: 'We could not send the verification email. Please try again later.' }] });
@@ -196,16 +193,10 @@ export async function forgotPassword(input) {
 
     const response = { message: 'If that email exists, a reset link has been sent' };
     // Build reset URL
-    const base = (process.env.ERP_URL || process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
-    const resetUrl = `${base}/reset-password?token=${resetToken}`;
+    const resetUrl = appUrl(`/reset-password?token=${resetToken}`);
     // Try to send email if SMTP is configured
     try {
-      const sent = await sendMail({
-        to: email,
-        subject: 'Reset your password',
-        text: `Click the link to reset your password: ${resetUrl}`,
-        html: `<p>Click the link to reset your password:</p><p><a href="${resetUrl}">${resetUrl}</a></p>`
-      });
+      const sent = await sendMail({ to: email, ...passwordResetEmail(resetUrl) });
       if (sent) {
         response.email = 'sent';
       } else {
