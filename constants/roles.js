@@ -8,12 +8,13 @@ export const ROLES = {
   RESEARCHER: 'Researcher',
   CUSTODIAN: 'Custodian',
   ADMIN: 'Admin',
+  SUPER_ADMIN: 'SuperAdmin',
 };
 
 export const DEFAULT_ROLE = ROLES.VIEWER;
 
 // Which permissions each role is granted, mapped into RolePermission rows by
-// scripts/seed-rbac.js. Only Admin carries elevated permissions today; the other
+// scripts/seed-rbac.js. Admin and SuperAdmin carry elevated permissions; the other
 // roles are content-classification labels that don't currently gate any action.
 export const ROLE_PERMISSIONS = {
   [ROLES.VIEWER]: [],
@@ -21,4 +22,5 @@ export const ROLE_PERMISSIONS = {
   [ROLES.RESEARCHER]: [],
   [ROLES.CUSTODIAN]: [],
   [ROLES.ADMIN]: Object.values(PERMISSIONS),
+  [ROLES.SUPER_ADMIN]: Object.values(PERMISSIONS),
 };

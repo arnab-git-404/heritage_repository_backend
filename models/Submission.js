@@ -1,5 +1,6 @@
 
 import mongoose from 'mongoose';
+import { masterIdPaths } from './shared/content.js';
 
 const consentSchema = new mongoose.Schema({
   fileType: {
@@ -38,6 +39,8 @@ const consentSchema = new mongoose.Schema({
 });
 
 const submissionSchema = new mongoose.Schema({
+  // Links to the master entries chosen for country, state, tribe, domain, keywords, warnings, etc.
+  ...masterIdPaths(),
   revisionId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubmissionRevision' },
   revisionSequence: { type: Number, default: 0 },
   historyLock: {
@@ -82,11 +85,14 @@ const submissionSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  clan: String,
   village: String,
+  // Allowed values are the admin-managed culturalDomain master list, checked by the services.
   culturalDomain: {
     type: String,
     required: true,
-    enum: ['Folk Song', 'Folk Dance', 'Folk Tale', 'Ritual', 'Material Culture', 'Sacred Site', 'Oral Narrative', 'Other']
+    trim: true,
+    maxlength: 120
   },
   title: {
     type: String,
@@ -134,9 +140,11 @@ const submissionSchema = new mongoose.Schema({
     required: true,
     enum: ['Public', 'Restricted', 'Confidential/Sacred']
   },
+  // Allowed values are the admin-managed contentWarning master list, checked by the services.
   contentWarnings: [{
     type: String,
-    enum: ['Sacred object', 'Deceased person', 'Ritual context', 'Other']
+    trim: true,
+    maxlength: 120
   }],
   warningOtherText: String,
 
@@ -188,7 +196,6 @@ const submissionSchema = new mongoose.Schema({
   statusChangeReason: String,
   approvedAt: Date,
 
-
   previousVersion: {
     type: Object,
     required: false
@@ -211,10 +218,5 @@ const submissionSchema = new mongoose.Schema({
   timestamps: true,
   optimisticConcurrency: true
 });
-
-// Index for faster queries
-// submissionSchema.index({ userId: 1, status: 1 });
-// submissionSchema.index({ status: 1, createdAt: -1 });
-// submissionSchema.index({ country: 1, tribe: 1 });
 
 export default mongoose.model('Submission', submissionSchema);

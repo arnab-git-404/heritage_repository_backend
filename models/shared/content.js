@@ -18,11 +18,42 @@ export const consentSchema = new mongoose.Schema(
   { _id: false },
 );
 
+/**
+ * Content fields chosen from a master list: [name field, id field, MasterData type].
+ * The id is the link; the name is a display copy kept in step when the master entry is renamed.
+ */
+export const MASTER_REFS = {
+  single: [
+    ["country", "countryId", "country"],
+    ["stateRegion", "stateRegionId", "state"],
+    ["village", "villageId", "village"],
+    ["tribe", "tribeId", "tribe"],
+    ["clan", "clanId", "clan"],
+    ["language", "languageId", "language"],
+    ["culturalDomain", "culturalDomainId", "culturalDomain"],
+  ],
+  multi: [
+    ["keywords", "keywordIds", "keyword"],
+    ["contentWarnings", "contentWarningIds", "contentWarning"],
+  ],
+};
+
+const { ObjectId } = mongoose.Schema.Types;
+
+/** Schema paths for every master id, to add to each model that stores content. */
+export const masterIdPaths = () => ({
+  ...Object.fromEntries(MASTER_REFS.single.map(([, id]) => [id, { type: ObjectId, ref: "MasterData" }])),
+  ...Object.fromEntries(MASTER_REFS.multi.map(([, id]) => [id, [{ type: ObjectId, ref: "MasterData" }]])),
+});
+
 export const contentSchema = new mongoose.Schema(
   {
+    ...Object.fromEntries(MASTER_REFS.single.map(([, id]) => [id, ObjectId])),
+    ...Object.fromEntries(MASTER_REFS.multi.map(([, id]) => [id, { type: [ObjectId], default: undefined }])),
     country: String,
     stateRegion: String,
     tribe: String,
+    clan: String,
     village: String,
     culturalDomain: String,
     title: String,
@@ -61,11 +92,42 @@ export function contentSnapshot(value) {
   return JSON.parse(JSON.stringify(cast));
 }
 
+// Master values are identified by id, so renaming a master entry is not a content change:
+// conflict checks and revision matching keep working after a spelling fix.
+function identity(snapshot) {
+  for (const [name, id] of MASTER_REFS.single) if (snapshot[id]) delete snapshot[name];
+  for (const [name, id] of MASTER_REFS.multi) if (snapshot[id]?.length) delete snapshot[name];
+  return snapshot;
+}
+
 export function contentHash(value) {
   return createHash("sha256")
-    .update(JSON.stringify(contentSnapshot(value)))
+    .update(JSON.stringify(identity(contentSnapshot(value))))
     .digest("hex");
 }
+
+// "", null, a missing value and [] all mean "not set", and key order is not a change.
+function canonical(value) {
+  // Nor are stray spaces at either end, or the CRLF line endings that multipart forms add.
+  if (typeof value === "string") value = value.replace(/\r\n?/g, "\n").trim();
+  if (value === "" || value === null || (Array.isArray(value) && value.length === 0)) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+}
+
+/** Whether two values of a field mean the same, whether they came from a form or the database. */
+export function sameFieldValue(field, before, after) {
+  const read = (value) => {
+    // File entries (contentFile, ...) are not content fields; their URLs are compared as they are.
+    const cast = fields.includes(field) ? contentSnapshot({ [field]: value })[field] : value;
+    return JSON.stringify(canonical(cast));
+  };
+  return read(before) === read(after);
+}
+
+/** Stored changes without the form artefacts that older amendment records saved as changes. */
+export const realChanges = (changes = []) =>
+  changes.filter((change) => !sameFieldValue(change.fieldName, change.oldValue, change.newValue));
 
 export function applyContentSnapshot(document, value) {
   const snapshot = contentSnapshot(value);

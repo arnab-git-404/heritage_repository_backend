@@ -24,6 +24,10 @@ const userSchema = new mongoose.Schema({
     minlength: [6, 'Password must be at least 6 characters long'],
     select: false
   },
+  refreshToken: {
+    type: String,
+    select: false
+  },
   // Access control: what the user is allowed to do is derived from this Role,
   // via the Role -> RolePermission -> Permission chain. Only ever changed
   // through the admin "update user role" endpoint - never self-service.

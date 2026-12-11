@@ -228,3 +228,38 @@ test('a retained asset owned by another user cannot be attached to a new submiss
   const other = new Submission({ ...submissionData(), userId: new mongoose.Types.ObjectId() });
   await assert.rejects(saveWithHistory(other), /another user/);
 });
+
+test('a resubmitted form records only what changed, including fields sent as ids', async (t) => {
+  const { default: MasterData } = await import('../models/MasterData.js');
+  const { createAmendment: submitAmendment } = await import('../services/amendments.service.js');
+  const entry = (type, name, parent = null) => ({ _id: String(new mongoose.Types.ObjectId()), type, name, parent });
+  const country = entry('country', 'India');
+  const state = entry('state', 'Nagaland', country._id);
+  const [mon, wakching] = ['Mon', 'Wakching'].map(name => entry('village', name, state._id));
+  const tribe = entry('tribe', 'Ao');
+  const domain = entry('culturalDomain', 'Folk Song');
+  const language = entry('language', 'Ao');
+  const [song, dance] = ['song', 'dance'].map(name => entry('keyword', name));
+  const entries = [country, state, mon, wakching, tribe, domain, language, song, dance];
+  process.env.MONGODB_URI ||= 'mongodb://unused';
+  t.mock.method(mongoose, 'connect', async () => ({ connection: {} }));
+  t.mock.method(MasterData, 'find', () => ({ lean: async () => entries }));
+
+  const ids = { countryId: country._id, stateRegionId: state._id, villageId: mon._id, tribeId: tribe._id,
+    culturalDomainId: domain._id, languageId: language._id };
+  const submission = new Submission({ ...submissionData(), ...ids, village: 'Mon', keywordIds: [song._id] });
+  await saveWithHistory(submission);
+  // Exactly what the edit form posts: ids only for list fields, "" for everything left blank.
+  const submit = (changes) => submitAmendment({ userId: owner, files: {}, data: {
+    submissionId: String(submission._id), changesSummary: 'Edit', ...ids, clanId: '',
+    keywordIds: JSON.stringify([song._id]), contentWarningIds: '[]', title: 'Original song', description: 'A community song',
+    dateOfRecording: '', culturalSignificance: '', contentFileType: 'audio', consentFileType: 'pdf',
+    consentType: 'Individual Consent', consentNames: 'Contributor', consentDate: '2025-01-01',
+    permissionType: '["Research"]', consentDuration: 'permanent', digitalSignature: '', accessTier: 'Public',
+    warningOtherText: '', backgroundInfo: '', ...changes,
+  } });
+
+  await assert.rejects(submit({}), error => error.statusCode === 400 && /No changes/.test(error.payload.errors[0].msg));
+  const { amendment } = await submit({ villageId: wakching._id, keywordIds: JSON.stringify([dance._id]) });
+  assert.deepEqual(amendment.changedFields.map(c => c.field), ['village', 'keywords']);
+});

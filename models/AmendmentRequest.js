@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { masterIdPaths } from "./shared/content.js";
 
 const amendmentRequestSchema = new mongoose.Schema(
   {
@@ -69,10 +70,12 @@ const amendmentRequestSchema = new mongoose.Schema(
 
     // PROPOSED CHANGES (New data user wants to apply)
     proposedChanges: {
+      ...masterIdPaths(),
       ethicsAgreed: Boolean,
       country: String,
       stateRegion: String,
       tribe: String,
+      clan: String,
       village: String,
       culturalDomain: String,
       title: String,
@@ -111,10 +114,12 @@ const amendmentRequestSchema = new mongoose.Schema(
 
     // SNAPSHOT of current approved version (for rollback)
     currentApprovedSnapshot: {
+      ...masterIdPaths(),
       ethicsAgreed: Boolean,
       country: String,
       stateRegion: String,
       tribe: String,
+      clan: String,
       village: String,
       culturalDomain: String,
       title: String,
@@ -183,11 +188,5 @@ const amendmentRequestSchema = new mongoose.Schema(
     optimisticConcurrency: true,
   },
 );
-
-// Compound indexes for efficient queries
-// amendmentRequestSchema.index({ submissionId: 1, status: 1 });
-// amendmentRequestSchema.index({ userId: 1, status: 1 });
-// amendmentRequestSchema.index({ status: 1, requestedAt: -1 });
-// amendmentRequestSchema.index({ submissionId: 1, versionNumber: -1 });
 
 export default mongoose.model("AmendmentRequest", amendmentRequestSchema);

@@ -1,8 +1,10 @@
 
 
 import mongoose from 'mongoose';
+import { masterIdPaths } from './shared/content.js';
 
 const approvedContentSchema = new mongoose.Schema({
+  ...masterIdPaths(),
   revisionId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubmissionRevision' },
   ethicsAgreed: Boolean,
   // Reference to original submission
@@ -36,6 +38,7 @@ const approvedContentSchema = new mongoose.Schema({
   country: { type: String, required: true },
   stateRegion: { type: String, required: true },
   tribe: { type: String, required: true },
+  clan: String,
   village: String,
   culturalDomain: { type: String, required: true },
   title: { type: String, required: true },
@@ -100,11 +103,5 @@ const approvedContentSchema = new mongoose.Schema({
   timestamps: true,
   optimisticConcurrency: true
 });
-
-// Indexes for search and filtering
-// approvedContentSchema.index({ country: 1, tribe: 1 });
-// approvedContentSchema.index({ culturalDomain: 1 });
-// approvedContentSchema.index({ keywords: 1 });
-// approvedContentSchema.index({ accessTier: 1 });
 
 export default mongoose.model('ApprovedContent', approvedContentSchema);

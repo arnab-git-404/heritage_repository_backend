@@ -6,6 +6,7 @@ import SubmissionRevision from '../models/SubmissionRevision.js';
 import { contentSnapshot, contentHash, applyContentSnapshot } from '../models/shared/content.js';
 import { saveDocument, idOf } from './revisionPersistence.js';
 import { withHistoryLock, conflict } from './historyLock.js';
+import { refreshMasterNames } from './masterRefs.js';
 
 async function requireNoReview(submissionId) {
   const parent = await Submission.findById(submissionId).select('+pendingReview');
@@ -79,6 +80,8 @@ async function finishReview(submissionId) {
     if (publication && String(publication.submissionId) !== String(submissionId)) throw new Error('Publication belongs to another submission');
     publication ||= new ApprovedContent({ _id: intent.publicationId, submissionId, userId: submission.userId });
     applyContentSnapshot(publication, revision.content);
+    // The snapshot holds names as they were when submitted; master entries may have been renamed since.
+    await refreshMasterNames(publication);
     publication.revisionId = revision._id;
     publication.currentVersion = intent.publicationVersion;
     publication.totalAmendments = intent.totalAmendments;
@@ -88,7 +91,10 @@ async function finishReview(submissionId) {
     await publication.save();
   }
 
-  if (intent.approved || intent.restorePublished) applyContentSnapshot(submission, revision.content);
+  if (intent.approved || intent.restorePublished) {
+    applyContentSnapshot(submission, revision.content);
+    await refreshMasterNames(submission);
+  }
   submission.revisionId = intent.approved || intent.restorePublished ? revision._id : submission.revisionId;
   submission.status = intent.submissionStatus;
   submission.reviewedBy = intent.reviewerId;
@@ -195,8 +201,4 @@ export async function cancelAmendment(amendmentId, userId) {
     if (!cancelled) throw conflict('Amendment already processed');
     return cancelled;
   });
-}
-
-export async function resumeReview(submissionId) {
-  return withHistoryLock(submissionId, () => finishReview(submissionId));
 }

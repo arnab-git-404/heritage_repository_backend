@@ -1,0 +1,626 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Heritage Repository Admin Activity API",
+    "version": "1.2.0",
+    "description": "Read-only activity viewer for POST, PUT, PATCH, and DELETE API requests. Other methods bypass logging and are excluded from lists, details, and totals. Both viewer endpoints require activity_log:view. List responses exclude payloads; details load bounded redacted snapshots on demand."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000/api"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/admin/activity-logs": {
+      "get": {
+        "operationId": "listActivityLogs",
+        "summary": "List API request activity",
+        "description": "Newest tracked write requests first. Only POST, PUT, PATCH, and DELETE are logged; reads of this endpoint do not create entries. Existing records for other methods are retained in storage but excluded from the viewer. Aborted write responses use internal status 499. Writes are best effort; persistence failures do not change the original response. Summary totalLogs counts tracked methods; loadedSuccess, loadedFailed, and loadedRows count the returned page. User names and roles are current populated values. Old metadata-only logs remain readable; fields never captured cannot be backfilled.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive literal search of endpoint, user ID/name, IP address, browser, and OS.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "client_error",
+                "server_error",
+                "aborted"
+              ]
+            }
+          },
+          {
+            "name": "statusCode",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "description": "User ObjectId.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive start of the record creation time range. Supply an ISO timestamp with an explicit timezone.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive end of the record creation time range. Supply an ISO timestamp with an explicit timezone.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOGIN",
+                "LOGOUT",
+                "REGISTER",
+                "FORGOT_PASSWORD",
+                "RESET_PASSWORD",
+                "REFRESH_TOKEN",
+                "CREATE",
+                "UPDATE",
+                "DELETE",
+                "UPLOAD",
+                "DOWNLOAD",
+                "VIEW",
+                "APPROVE",
+                "REJECT",
+                "REQUEST"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated request records.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters or pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The user lacks activity_log:view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Log storage temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/activity-logs/{id}": {
+      "get": {
+        "operationId": "getActivityLog",
+        "summary": "Get activity details and redacted captures",
+        "description": "Uses the same permission as the list. Returns 404 for records with excluded methods. Historical tracked write logs may lack payload or client fields. Reading details does not create activity entries.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Activity details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid activity ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity log not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Log storage temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ActivityLog": {
+        "type": "object",
+        "required": [
+          "_id",
+          "requestId",
+          "method",
+          "path",
+          "actorType",
+          "actorId",
+          "statusCode",
+          "outcome",
+          "durationMs",
+          "startedAt",
+          "createdAt"
+        ],
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 20,
+            "enum": [
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Endpoint pathname; excludes the query string."
+          },
+          "actorType": {
+            "type": "string",
+            "enum": [
+              "user",
+              "anonymous"
+            ]
+          },
+          "actorId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Current user name and ID; null for anonymous requests or deleted accounts. actorType preserves the distinction.",
+            "required": [
+              "_id"
+            ],
+            "properties": {
+              "_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "object",
+                "properties": {
+                  "_id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "statusCode": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "client_error",
+              "server_error",
+              "aborted"
+            ]
+          },
+          "durationMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorIdentifier": {
+            "type": "string",
+            "description": "User ID retained independently of the populated account."
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "actorRole": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "LOGIN",
+              "LOGOUT",
+              "REGISTER",
+              "FORGOT_PASSWORD",
+              "RESET_PASSWORD",
+              "REFRESH_TOKEN",
+              "CREATE",
+              "UPDATE",
+              "DELETE",
+              "UPLOAD",
+              "DOWNLOAD",
+              "VIEW",
+              "APPROVE",
+              "REJECT",
+              "REQUEST"
+            ]
+          },
+          "ipAddress": {
+            "type": "string",
+            "description": "Express req.ip, respecting the configured trusted proxy hops."
+          },
+          "forwardedFor": {
+            "type": "string",
+            "description": "Validated forwarded-for IP chain; supplied by the client and not independently trusted."
+          },
+          "browser": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "Desktop",
+              "Mobile",
+              "Tablet",
+              "Bot",
+              "Unknown"
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "description": "Origin without URL credentials, path, query, or fragment."
+          },
+          "referrer": {
+            "type": "string",
+            "description": "Referrer URL without credentials, query, or fragment."
+          },
+          "captureTruncated": {
+            "type": "object",
+            "properties": {
+              "requestBody": {
+                "type": "boolean"
+              },
+              "queryParams": {
+                "type": "boolean"
+              },
+              "requestHeaders": {
+                "type": "boolean"
+              },
+              "responseBody": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "ActivityPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "totalPages",
+          "summary",
+          "actions"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityLog"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "LOGIN",
+                "LOGOUT",
+                "REGISTER",
+                "FORGOT_PASSWORD",
+                "RESET_PASSWORD",
+                "REFRESH_TOKEN",
+                "CREATE",
+                "UPDATE",
+                "DELETE",
+                "UPLOAD",
+                "DOWNLOAD",
+                "VIEW",
+                "APPROVE",
+                "REJECT",
+                "REQUEST"
+              ]
+            }
+          },
+          "summary": {
+            "type": "object",
+            "required": [
+              "totalLogs",
+              "loadedSuccess",
+              "loadedFailed",
+              "loadedRows"
+            ],
+            "properties": {
+              "totalLogs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "loadedSuccess": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "loadedFailed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "loadedRows": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "msg"
+              ],
+              "properties": {
+                "msg": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Snapshot": {
+        "description": "Redacted JSON value or omission marker, bounded to 16 KiB per section, six nesting levels, 50 object fields, 20 array items, and 2,000 characters per string. Credentials, cookies, tokens, signatures, consent, and private file fields are redacted. Multipart/binary and malformed raw bodies are not captured. Activity-log responses are not copied recursively.",
+        "anyOf": [
+          {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          {
+            "type": "array",
+            "items": {}
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "ActivityDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ActivityLog"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "userAgent": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "requestBody": {
+                "$ref": "#/components/schemas/Snapshot"
+              },
+              "queryParams": {
+                "$ref": "#/components/schemas/Snapshot"
+              },
+              "requestHeaders": {
+                "$ref": "#/components/schemas/Snapshot"
+              },
+              "responseBody": {
+                "$ref": "#/components/schemas/Snapshot"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
