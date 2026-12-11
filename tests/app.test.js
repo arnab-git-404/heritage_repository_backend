@@ -52,7 +52,7 @@ test("the assembled app serves system and reference routes", async () => {
 });
 
 test("all private API groups enforce authentication before accessing storage", async () => {
-  for (const path of ["/api/auth/me", "/api/users/profile", "/api/admin/stats",
+  for (const path of ["/api/auth/me", "/api/users/profile", "/api/admin/stats", "/api/admin/dashboard",
     "/api/submissions/my", `/api/submissions/${submissionId}/versions`,
     "/api/amendments/my", "/api/collab/requests"]) {
     assert.equal((await request(path)).status, 401, path);

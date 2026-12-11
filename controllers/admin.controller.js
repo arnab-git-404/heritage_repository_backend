@@ -1,4 +1,5 @@
 import * as service from "../services/admin.service.js";
+import * as dashboardService from "../services/dashboard.service.js";
 import ServiceError from "../utils/ServiceError.js";
 
 export async function getStats(req, res, next) {
@@ -9,6 +10,15 @@ export async function getStats(req, res, next) {
     if (error instanceof ServiceError) return res.status(error.statusCode).json(error.payload);
     console.error("Stats error:", error);
     res.status(error.status || (error.name === 'VersionError' ? 409 : 500)).json({ errors: [{ msg: "Failed to fetch stats" }] });
+  }
+}
+
+export async function getDashboard(req, res) {
+  try {
+    return res.status(200).json(await dashboardService.getDashboard());
+  } catch (error) {
+    console.error("Dashboard error:", error);
+    res.status(500).json({ errors: [{ msg: "Failed to load the dashboard" }] });
   }
 }
 

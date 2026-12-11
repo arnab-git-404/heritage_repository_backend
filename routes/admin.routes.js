@@ -11,6 +11,7 @@ import { ASSIGNABLE_ROLES } from "../services/admin.service.js";
 const router = Router();
 
 router.get("/stats", requireAuth, requirePermission(PERMISSIONS.DASHBOARD_VIEW), controller.getStats);
+router.get("/dashboard", requireAuth, requirePermission(PERMISSIONS.DASHBOARD_VIEW), controller.getDashboard);
 
 router.get("/submissions", requireAuth, requirePermission(PERMISSIONS.SUBMISSION_VIEW_ANY), controller.listSubmissions);
 
