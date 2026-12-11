@@ -106,6 +106,29 @@ export function contentHash(value) {
     .digest("hex");
 }
 
+// "", null, a missing value and [] all mean "not set", and key order is not a change.
+function canonical(value) {
+  // Nor are stray spaces at either end, or the CRLF line endings that multipart forms add.
+  if (typeof value === "string") value = value.replace(/\r\n?/g, "\n").trim();
+  if (value === "" || value === null || (Array.isArray(value) && value.length === 0)) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+}
+
+/** Whether two values of a field mean the same, whether they came from a form or the database. */
+export function sameFieldValue(field, before, after) {
+  const read = (value) => {
+    // File entries (contentFile, ...) are not content fields; their URLs are compared as they are.
+    const cast = fields.includes(field) ? contentSnapshot({ [field]: value })[field] : value;
+    return JSON.stringify(canonical(cast));
+  };
+  return read(before) === read(after);
+}
+
+/** Stored changes without the form artefacts that older amendment records saved as changes. */
+export const realChanges = (changes = []) =>
+  changes.filter((change) => !sameFieldValue(change.fieldName, change.oldValue, change.newValue));
+
 export function applyContentSnapshot(document, value) {
   const snapshot = contentSnapshot(value);
   for (const field of fields) {

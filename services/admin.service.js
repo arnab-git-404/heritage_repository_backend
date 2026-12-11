@@ -8,6 +8,7 @@ import { sendMail } from "../utils/mailer.js";
 import { submissionApprovedEmail, submissionDeletedEmail, submissionRejectedEmail } from "../utils/emails/submission.js";
 import { amendmentApprovedEmail, amendmentRejectedEmail } from "../utils/emails/amendment.js";
 import AmendmentRequest from '../models/AmendmentRequest.js';
+import { realChanges } from '../models/shared/content.js';
 import Role from "../models/Role.js";
 import Permission from "../models/Permission.js";
 import RolePermission from "../models/RolePermission.js";
@@ -543,7 +544,7 @@ export async function listAmendments(input) {
   );
 
   return {
-    amendments: amendmentsWithDetails,
+    amendments: amendmentsWithDetails.map(a => ({ ...a, changedFields: realChanges(a.changedFields) })),
     pagination: {
       total,
       page: pageNo,
@@ -574,6 +575,8 @@ export async function getAmendment(input) {
     ['avatar', 'country', 'tribe', 'village']
   );
 
+  amendmentWithDetails.changedFields = realChanges(amendmentWithDetails.changedFields);
+
   // Prepare side-by-side comparison
   const comparison = {
     current: {
@@ -586,7 +589,7 @@ export async function getAmendment(input) {
       label: 'Proposed Changes',
       data: amendment.proposedChanges
     },
-    changes: amendment.changedFields.map(change => ({
+    changes: amendmentWithDetails.changedFields.map(change => ({
       field: change.fieldName,
       type: change.changeType,
       before: change.oldValue,

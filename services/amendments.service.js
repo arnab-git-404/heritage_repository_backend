@@ -1,5 +1,5 @@
 import { saveAmendmentWithHistory, cancelAmendment } from './contentHistory.js';
-import { contentSnapshot } from '../models/shared/content.js';
+import { contentSnapshot, realChanges, sameFieldValue } from '../models/shared/content.js';
 import AmendmentRequest from '../models/AmendmentRequest.js';
 import Submission from '../models/Submission.js';
 import ApprovedContent from '../models/ApprovedContent.js';
@@ -16,7 +16,7 @@ function getChangeType(value) {
   return 'text';
 }
 
-function getChangedFields(oldData, newData, requestBody) {
+function getChangedFields(oldData, newData) {
   const changes = [];
   const fieldsToCheck = [
     'country', 'stateRegion', 'tribe', 'clan', 'village', 'culturalDomain',
@@ -26,21 +26,14 @@ function getChangedFields(oldData, newData, requestBody) {
   ];
 
   fieldsToCheck.forEach(field => {
-    if (requestBody[field] !== undefined) {
-      const newValue = newData[field];
-      const oldValue = oldData[field];
-
-      const oldStr = JSON.stringify(oldValue);
-      const newStr = JSON.stringify(newValue);
-
-      if (oldStr !== newStr) {
-        changes.push({
-          fieldName: field,
-          oldValue: oldValue,
-          newValue: newValue,
-          changeType: getChangeType(newValue)
-        });
-      }
+    // Compare every field: the form sends list fields as ids, so their names are never in the request.
+    if (!sameFieldValue(field, oldData[field], newData[field])) {
+      changes.push({
+        fieldName: field,
+        oldValue: oldData[field],
+        newValue: newData[field],
+        changeType: getChangeType(newData[field])
+      });
     }
   });
 
@@ -73,9 +66,7 @@ function getChangedFields(oldData, newData, requestBody) {
   }
 
   // Check consent changes
-  const oldConsent = JSON.stringify(oldData.consent);
-  const newConsent = JSON.stringify(newData.consent);
-  if (oldConsent !== newConsent) {
+  if (!sameFieldValue('consent', oldData.consent, newData.consent)) {
     changes.push({
       fieldName: 'consent',
       oldValue: oldData.consent,
@@ -257,7 +248,7 @@ export async function createAmendment(input) {
   if (digitalSignature !== undefined) proposedChanges.consent.digitalSignature = digitalSignature;
 
   // Track changes
-  const changedFields = getChangedFields(currentSnapshot, proposedChanges, input.data);
+  const changedFields = getChangedFields(currentSnapshot, proposedChanges);
 
   console.log(`🔍 Changes detected: ${changedFields.length}`);
 
@@ -357,7 +348,7 @@ export async function getAmendment(input) {
       version: amendment.versionNumber,
       data: amendment.proposedChanges
     },
-    changes: amendment.changedFields
+    changes: realChanges(amendment.changedFields)
   };
 
   return {

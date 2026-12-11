@@ -1,7 +1,7 @@
 import Submission from '../models/Submission.js';
 import ApprovedContent from '../models/ApprovedContent.js';
 import AmendmentRequest from '../models/AmendmentRequest.js';
-import { contentSnapshot } from '../models/shared/content.js';
+import { contentSnapshot, realChanges } from '../models/shared/content.js';
 
 export async function submissionView(submission) {
   const base = submission.toObject();
@@ -26,7 +26,7 @@ export async function submissionView(submission) {
       pending: pending ? {
         id: pending._id, _id: pending._id, status: pending.status,
         proposedVersion: pending.versionNumber, changesSummary: pending.changesSummary,
-        changedFieldsCount: pending.changedFields.length, requestedAt: pending.requestedAt,
+        changedFieldsCount: realChanges(pending.changedFields).length, requestedAt: pending.requestedAt,
       } : null,
       latestRejected: rejected ? {
         id: rejected._id, proposedVersion: rejected.versionNumber, changesSummary: rejected.changesSummary,

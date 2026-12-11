@@ -1,6 +1,6 @@
 import { submissionView } from './submissionView.js';
 import { saveWithHistory, reviewSubmission } from './contentHistory.js';
-import { contentSnapshot } from '../models/shared/content.js';
+import { contentSnapshot, realChanges } from '../models/shared/content.js';
 import mongoose from 'mongoose';
 import Submission from '../models/Submission.js';
 import ApprovedContent from '../models/ApprovedContent.js';
@@ -419,12 +419,13 @@ export async function getHistory(input) {
 
   // Add each amendment as a version entry
   amendmentsWithDetails.forEach(amendment => {
+    const changedFields = realChanges(amendment.changedFields);
     const versionEntry = {
       version: amendment.versionNumber,
       status: amendment.status,
       changesSummary: amendment.changesSummary,
-      changedFieldsCount: amendment.changedFields.length,
-      changedFields: amendment.changedFields.map(field => ({
+      changedFieldsCount: changedFields.length,
+      changedFields: changedFields.map(field => ({
         field: field.fieldName,
         type: field.changeType,
         oldValue: field.oldValue,
@@ -533,7 +534,7 @@ export async function getVersion(input) {
     data: amendment.proposedChanges,
     status: amendment.status,
     changesSummary: amendment.changesSummary,
-    changedFields: amendment.changedFields,
+    changedFields: realChanges(amendment.changedFields),
     requestedAt: amendment.requestedAt,
     reviewedAt: amendment.reviewedAt,
     reviewNotes: amendment.reviewNotes
